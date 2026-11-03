@@ -257,6 +257,7 @@ internal fun BrowserSettingsOverlay(
             isAddressBarSwipeModeEnabled = controller.isAddressBarSwipeModeEnabled,
             isHideAddressBarOnScrollEnabled = controller.isHideAddressBarOnScrollEnabled,
             isCompactAddressBarAfterLoadEnabled = controller.isCompactAddressBarAfterLoadEnabled,
+            isFastActionButtonEnabled = controller.isFastActionButtonEnabled,
             isExternalLinkPreviewEnabled = controller.isExternalLinkPreviewEnabled,
             externalLinkPreviewProfileId = controller.externalLinkPreviewProfileId,
             externalLinkPreviewProfiles = controller.externalLinkPreviewProfiles,
@@ -373,6 +374,7 @@ internal fun BrowserSettingsOverlay(
                 controller::updateAddressBarSwipeModeEnabled,
             onHideAddressBarOnScrollEnabledChanged = controller::updateHideAddressBarOnScrollEnabled,
             onCompactAddressBarAfterLoadEnabledChanged = controller::updateCompactAddressBarAfterLoadEnabled,
+            onFastActionButtonEnabledChanged = controller::updateFastActionButtonEnabled,
             onExternalLinkPreviewEnabledChanged =
                 controller::updateExternalLinkPreviewEnabled,
             onExternalLinkPreviewProfileChanged = controller::updateExternalLinkPreviewProfile,
