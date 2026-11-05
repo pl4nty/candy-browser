@@ -303,11 +303,6 @@ internal fun settingsSearchDefinitions(
             descriptionRes = R.string.settings_fast_action_button_summary,
         )
         setting(
-            id = "settings_fast_action_button_replaces_address_bar_title",
-            titleRes = R.string.settings_fast_action_button_replaces_address_bar_title,
-            descriptionRes = R.string.settings_fast_action_button_replaces_address_bar_summary,
-        )
-        setting(
             id = "settings_status_bar_scroll_title",
             titleRes = R.string.settings_status_bar_scroll_title,
             descriptionRes = R.string.settings_status_bar_scroll_summary,
@@ -1044,7 +1039,6 @@ internal fun settingsSearchDefinitions(
         "settings_address_bar_docking_title", "settings_address_bar_swipe_mode_title",
         "settings_hide_address_bar_on_scroll_title", "settings_compact_address_bar_after_load_title",
         "settings_fast_action_button_title",
-        "settings_fast_action_button_replaces_address_bar_title",
         "settings_tab_dismiss_resistance", "settings_status_bar_scroll_title",
         "settings_status_bar_scroll_width_title" -> SettingsDestination.GestureControls
         "settings_link_long_press_action" -> SettingsDestination.LinkLongPress

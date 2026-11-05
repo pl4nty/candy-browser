@@ -126,7 +126,6 @@ internal fun SettingsScreen(
     isHideAddressBarOnScrollEnabled: Boolean = false,
     isCompactAddressBarAfterLoadEnabled: Boolean = false,
     isFastActionButtonEnabled: Boolean = false,
-    isFastActionButtonReplacingAddressBar: Boolean = false,
     isExternalLinkPreviewEnabled: Boolean = false,
     externalLinkPreviewProfileId: String? = null,
     externalLinkPreviewProfiles: List<BrowserProfile> = emptyList(),
@@ -219,7 +218,6 @@ internal fun SettingsScreen(
     onHideAddressBarOnScrollEnabledChanged: (Boolean) -> Unit = {},
     onCompactAddressBarAfterLoadEnabledChanged: (Boolean) -> Unit = {},
     onFastActionButtonEnabledChanged: (Boolean) -> Unit = {},
-    onFastActionButtonReplacesAddressBarChanged: (Boolean) -> Unit = {},
     onExternalLinkPreviewEnabledChanged: (Boolean) -> Unit = {},
     onExternalLinkPreviewProfileChanged: (String?) -> Unit = {},
     onExternalAppLinkHandlingChanged: (ExternalAppLinkHandling) -> Unit = {},
@@ -412,7 +410,6 @@ internal fun SettingsScreen(
                     isHideAddressBarOnScrollEnabled = isHideAddressBarOnScrollEnabled,
                     isCompactAddressBarAfterLoadEnabled = isCompactAddressBarAfterLoadEnabled,
                     isFastActionButtonEnabled = isFastActionButtonEnabled,
-                    isFastActionButtonReplacingAddressBar = isFastActionButtonReplacingAddressBar,
                     addressBarLongPressAction = addressBarLongPressAction,
                     linkLongPressAction = linkLongPressAction,
                     linkPeekSwipeAction = linkPeekSwipeAction,
@@ -433,8 +430,6 @@ internal fun SettingsScreen(
                     onHideAddressBarOnScrollEnabledChanged = onHideAddressBarOnScrollEnabledChanged,
                     onCompactAddressBarAfterLoadEnabledChanged = onCompactAddressBarAfterLoadEnabledChanged,
                     onFastActionButtonEnabledChanged = onFastActionButtonEnabledChanged,
-                    onFastActionButtonReplacesAddressBarChanged =
-                        onFastActionButtonReplacesAddressBarChanged,
                     onAddressBarLongPressActions = {
                         onDestinationChanged(SettingsDestination.AddressBarLongPressActions)
                     },
