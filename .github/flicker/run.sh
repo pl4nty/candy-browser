@@ -4,6 +4,7 @@ URL='https://www.rmit.edu.au/about/schools-colleges/media-and-communication/indu
 mkdir -p out
 adb shell settings put global window_animation_scale 0
 adb shell wm size > out/wm.txt
+adb logcat -v time > out/logcat.txt &
 
 dismiss() {
   for i in $(seq 1 "$1"); do
@@ -29,18 +30,21 @@ PY
 
 capture() {
   name=$1 pkg=$2
-  adb shell am start -a android.intent.action.VIEW -d "$URL" -p "$pkg"
-  sleep 8
+  adb shell am start -a android.intent.action.VIEW -d "https://example.com/" -p "$pkg"
+  sleep 10
   dismiss 6
+  adb shell am start -a android.intent.action.VIEW -d "https://example.com/" -p "$pkg"
+  sleep 10
+  adb exec-out screencap -p > "out/$name-example.png"
   adb shell am start -a android.intent.action.VIEW -d "$URL" -p "$pkg"
-  sleep 25
+  for t in 10 20 30 40; do sleep 10; adb exec-out screencap -p > "out/$name-load$t.png"; done
   dismiss 2
   adb exec-out screencap -p > "out/$name-top.png"
   adb shell screenrecord --time-limit 20 --bit-rate 8000000 "/sdcard/$name-top.mp4" &
   sleep 21; wait
   adb pull "/sdcard/$name-top.mp4" out/
   for y in 1 2 3; do
-    adb shell input swipe 540 1800 540 900 600
+    adb shell input swipe 540 1900 540 900 600
     sleep 3
     adb exec-out screencap -p > "out/$name-scroll$y.png"
   done
@@ -54,8 +58,6 @@ capture() {
 adb install -r -g apks/CandyBrowser-v0.49.0-release.apk || adb install -r apks/CandyBrowser-v0.49.0-release.apk
 adb shell pm list packages | grep -i -e sk2andy -e firefox > out/packages.txt
 capture candy dev.sk2andy.materialbrowser
-adb logcat -d -t 3000 > out/logcat-candy.txt
 adb install -r -g apks/fenix.apk
 capture fenix org.mozilla.firefox
-adb logcat -d -t 3000 > out/logcat-fenix.txt
 ls -la out
