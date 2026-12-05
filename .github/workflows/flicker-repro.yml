@@ -1,0 +1,46 @@
+name: Flicker repro
+
+on:
+  push:
+    branches:
+      - claude/project-thread-w2hfmf
+
+permissions:
+  contents: read
+
+jobs:
+  repro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Download APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p apks
+          gh release download v0.49.0 -R pl4nty/candy-browser -p 'CandyBrowser-v0.49.0-release.apk' -D apks
+          curl -sSfL -o apks/fenix.apk https://archive.mozilla.org/pub/fenix/releases/161.0.1/android/fenix-161.0.1-android-x86_64/fenix-161.0.1.multi.android-x86_64.apk
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: bash .github/flicker/run.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flicker
+          path: out/
