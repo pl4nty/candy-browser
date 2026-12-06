@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 set -x
+set +e
 URL='https://www.rmit.edu.au/about/schools-colleges/media-and-communication/industry/sans-ai'
 mkdir -p out
 adb shell settings put global window_animation_scale 0
 adb shell wm size > out/wm.txt
-adb logcat -v time > out/logcat.txt &
+adb logcat -G 16M
 
 dismiss() {
   for i in $(seq 1 "$1"); do
@@ -31,37 +32,53 @@ PY
   done
 }
 
+tap_text() {
+  timeout 20 adb exec-out uiautomator dump /dev/tty 2>/dev/null > out/ui.xml || true
+  b=$(python3 - "$1" <<'PY'
+import re, sys
+x=open('out/ui.xml',errors='ignore').read()
+for m in re.finditer(r'<node [^>]*>', x):
+    n=m.group(0)
+    if sys.argv[1] in n:
+        b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)
+        x0,y0,x1,y1=map(int,b.groups()); print((x0+x1)//2,(y0+y1)//2); break
+PY
+)
+  echo "tap_text $1 -> $b" >> out/taps.txt
+  [ -n "$b" ] && adb shell input tap $b
+}
+
+record() {
+  timeout 40 adb shell screenrecord --time-limit 15 --bit-rate 8000000 "/sdcard/$1.mp4"
+  timeout 60 adb pull "/sdcard/$1.mp4" out/
+}
+
 capture() {
   name=$1 pkg=$2
-  adb shell am start -a android.intent.action.VIEW -d "https://example.com/" -p "$pkg"
+  adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
   sleep 10
   dismiss 6
-  adb shell am start -a android.intent.action.VIEW -d "https://example.com/" -p "$pkg"
-  sleep 10
-  adb exec-out screencap -p > "out/$name-example.png"
-  adb shell am start -a android.intent.action.VIEW -d "$URL" -p "$pkg"
+  tap_text "$3"
+  sleep 2
+  adb shell input text "'$URL'"
+  adb shell input keyevent 66
   for t in 10 20 30 40; do sleep 10; adb exec-out screencap -p > "out/$name-load$t.png"; done
   dismiss 2
   adb exec-out screencap -p > "out/$name-top.png"
-  timeout 40 adb shell screenrecord --time-limit 20 --bit-rate 8000000 "/sdcard/$name-top.mp4" &
-  sleep 21; wait
-  adb pull "/sdcard/$name-top.mp4" out/
-  for y in 1 2 3; do
-    adb shell input swipe 540 1900 540 900 600
-    sleep 3
+  record "$name-top"
+  for y in 1 2 3 4; do
+    adb shell input swipe 540 1900 540 1000 700
+    sleep 4
     adb exec-out screencap -p > "out/$name-scroll$y.png"
+    record "$name-scroll$y"
   done
-  timeout 40 adb shell screenrecord --time-limit 25 --bit-rate 8000000 "/sdcard/$name-gif.mp4" &
-  sleep 3; adb shell input swipe 540 1700 540 1100 800; sleep 6; adb shell input swipe 540 1700 540 1100 800; sleep 6; adb shell input swipe 540 1100 540 1700 800
-  sleep 12; wait
-  adb pull "/sdcard/$name-gif.mp4" out/
   adb shell am force-stop "$pkg"
 }
 
 adb install -r -g apks/CandyBrowser-v0.49.0-release.apk || adb install -r apks/CandyBrowser-v0.49.0-release.apk
 adb shell pm list packages | grep -i -e sk2andy -e firefox > out/packages.txt
-capture candy dev.sk2andy.materialbrowser
+capture candy dev.sk2andy.materialbrowser 'Search or enter an address'
 adb install -r -g apks/fenix.apk
-capture fenix org.mozilla.firefox
-kill %1 2>/dev/null
+capture fenix org.mozilla.firefox 'Search or enter address'
+adb logcat -d -v time > out/logcat.txt
 ls -la out
