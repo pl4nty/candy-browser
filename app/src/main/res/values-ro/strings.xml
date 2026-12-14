@@ -237,6 +237,7 @@
     <string name="action_cancel">Anulează</string>
     <string name="web_prompt_title">Mesajul site-ului web</string>
     <string name="web_prompt_ok">În regulă.</string>
+    <string name="web_prompt_clear">Șterge</string>
     <string name="web_prompt_leave_title">Să părăseşti pagina asta?</string>
     <string name="web_prompt_leave_message">Este posibil ca modificările făcute să nu fie salvate.</string>
     <string name="web_prompt_leave">Pleacă !</string>

@@ -1293,6 +1293,7 @@
     <string name="gecko_reload">Volver a cargar</string>
     <string name="web_prompt_title">Mensaje del sitio web</string>
     <string name="web_prompt_ok">Aceptar</string>
+    <string name="web_prompt_clear">Borrar</string>
     <string name="web_prompt_leave_title">¿Salir de esta página?</string>
     <string name="web_prompt_leave_message">Es posible que los cambios realizados no se guarden.</string>
     <string name="web_prompt_leave">Salir</string>

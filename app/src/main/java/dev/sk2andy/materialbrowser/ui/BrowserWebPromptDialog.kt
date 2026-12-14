@@ -32,6 +32,11 @@ internal fun BrowserWebPromptDialog(
     onConfirm: (String?) -> Unit,
     onCancel: () -> Unit,
 ) {
+    val dateTimeType = prompt.dateTimeType
+    if (prompt.kind == BrowserWebPromptKind.DateTime && dateTimeType != null) {
+        BrowserDateTimePromptDialog(prompt, dateTimeType, onConfirm, onCancel)
+        return
+    }
     val scrollState = key(prompt.id) { rememberScrollState() }
     var value by remember(prompt.id) { mutableStateOf(prompt.defaultValue.orEmpty()) }
     var selectedChoices by remember(prompt.id) {
@@ -142,4 +147,7 @@ internal object BrowserWebPromptTestTags {
     const val Dialog = "browser_web_prompt_dialog"
     const val Input = "browser_web_prompt_input"
     const val Confirm = "browser_web_prompt_confirm"
+    const val Clear = "browser_web_prompt_clear"
+    const val DatePicker = "browser_web_prompt_date_picker"
+    const val TimePicker = "browser_web_prompt_time_picker"
 }

@@ -1364,6 +1364,7 @@
     <string name="gecko_reload">Neu laden</string>
     <string name="web_prompt_title">Mitteilung der Website</string>
     <string name="web_prompt_ok">OK</string>
+    <string name="web_prompt_clear">Löschen</string>
     <string name="web_prompt_leave_title">Diese Seite verlassen?</string>
     <string name="web_prompt_leave_message">Ihre Änderungen werden möglicherweise nicht gespeichert.</string>
     <string name="web_prompt_leave">Verlassen</string>

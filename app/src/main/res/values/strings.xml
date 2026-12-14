@@ -243,6 +243,7 @@
     <string name="action_cancel">Cancel</string>
     <string name="web_prompt_title">Website message</string>
     <string name="web_prompt_ok">OK</string>
+    <string name="web_prompt_clear">Clear</string>
     <string name="web_prompt_leave_title">Leave this page?</string>
     <string name="web_prompt_leave_message">Changes you made may not be saved.</string>
     <string name="web_prompt_leave">Leave</string>

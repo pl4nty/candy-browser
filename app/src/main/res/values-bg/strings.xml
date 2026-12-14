@@ -236,6 +236,7 @@
     <string name="action_cancel">Отказ</string>
     <string name="web_prompt_title">Съобщение на уебсайта</string>
     <string name="web_prompt_ok">Добре, добре.</string>
+    <string name="web_prompt_clear">Изчисти</string>
     <string name="web_prompt_leave_title">Да напусна тази страница?</string>
     <string name="web_prompt_leave_message">Промените, които сте направили, може да не бъдат запазени.</string>
     <string name="web_prompt_leave">Тръгвай.</string>
