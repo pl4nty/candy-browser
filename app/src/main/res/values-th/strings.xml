@@ -234,6 +234,7 @@
     <string name="action_cancel">ยกเลิก</string>
     <string name="web_prompt_title">ข้อความจากเว็บไซต์</string>
     <string name="web_prompt_ok">โอเค</string>
+    <string name="web_prompt_clear">ล้าง</string>
     <string name="web_prompt_leave_title">ออกจากหน้านี้หรือไม่?</string>
     <string name="web_prompt_leave_message">การเปลี่ยนแปลงที่คุณทําอาจจะไม่ถูกบันทึก</string>
     <string name="web_prompt_leave">ออก</string>

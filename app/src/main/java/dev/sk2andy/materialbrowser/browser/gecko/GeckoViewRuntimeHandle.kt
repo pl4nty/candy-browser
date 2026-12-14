@@ -33,6 +33,7 @@ import dev.sk2andy.materialbrowser.browser.BrowserBackdropBlurRules
 import dev.sk2andy.materialbrowser.browser.BrowserSurfaceBackdropBlurRegion
 import dev.sk2andy.materialbrowser.browser.BrowserEngineAndroidPermissionRequest
 import dev.sk2andy.materialbrowser.browser.BrowserEngineAuthPromptRequest
+import dev.sk2andy.materialbrowser.browser.BrowserDateTimeInputType
 import dev.sk2andy.materialbrowser.browser.BrowserEngineAuthPromptResponse
 import dev.sk2andy.materialbrowser.browser.BrowserEngineBooleanResponse
 import dev.sk2andy.materialbrowser.browser.BrowserEngineContentPermissionRequest
@@ -1805,7 +1806,11 @@ private class GeckoViewBrowserSession(
                 prompt: GeckoSession.PromptDelegate.DateTimePrompt,
             ) = dispatchWebPrompt(BrowserEngineWebPromptRequest(
                 kind = BrowserWebPromptKind.DateTime, title = prompt.title, message = null,
-                defaultValue = prompt.defaultValue, response = webPromptResponse(
+                defaultValue = prompt.defaultValue,
+                dateTimeType = geckoDateTimeInputType(prompt.type),
+                minValue = prompt.minValue,
+                maxValue = prompt.maxValue,
+                response = webPromptResponse(
                     confirm = { value -> prompt.confirm(value ?: prompt.defaultValue ?: "") }, dismiss = prompt::dismiss,
                 ),
             ), prompt::dismiss)
@@ -4600,6 +4605,15 @@ private object GeckoSurfaceBackdropBlurApi37 {
     fun clear(surfaceView: SurfaceView) {
         surfaceView.setBlurRegions(emptyList())
     }
+}
+
+private fun geckoDateTimeInputType(type: Int): BrowserDateTimeInputType? = when (type) {
+    GeckoSession.PromptDelegate.DateTimePrompt.Type.DATE -> BrowserDateTimeInputType.Date
+    GeckoSession.PromptDelegate.DateTimePrompt.Type.MONTH -> BrowserDateTimeInputType.Month
+    GeckoSession.PromptDelegate.DateTimePrompt.Type.WEEK -> BrowserDateTimeInputType.Week
+    GeckoSession.PromptDelegate.DateTimePrompt.Type.TIME -> BrowserDateTimeInputType.Time
+    GeckoSession.PromptDelegate.DateTimePrompt.Type.DATETIME_LOCAL -> BrowserDateTimeInputType.DateTimeLocal
+    else -> null
 }
 
 private fun Int.toBrowserContentTargetKind(): BrowserContentTargetKind = when (this) {

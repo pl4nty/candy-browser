@@ -236,6 +236,7 @@
     <string name="action_cancel">İptal</string>
     <string name="web_prompt_title">Web sitesi mesajı</string>
     <string name="web_prompt_ok">Tamam .</string>
+    <string name="web_prompt_clear">Temizle</string>
     <string name="web_prompt_leave_title">Bu sayfayı mı bırakacağım?</string>
     <string name="web_prompt_leave_message">Yaptığınız değişiklikler kaydedilmeyebilir.</string>
     <string name="web_prompt_leave">Çık .</string>

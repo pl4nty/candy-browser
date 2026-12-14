@@ -236,6 +236,7 @@
     <string name="action_cancel">Avbryt</string>
     <string name="web_prompt_title">Melding om nettsted</string>
     <string name="web_prompt_ok">OK</string>
+    <string name="web_prompt_clear">Nullstill</string>
     <string name="web_prompt_leave_title">Forlate denne siden?</string>
     <string name="web_prompt_leave_message">Endringer du har gjort kan ikke lagres.</string>
     <string name="web_prompt_leave">Gå ut</string>

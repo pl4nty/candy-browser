@@ -234,6 +234,7 @@
     <string name="action_cancel">取消</string>
     <string name="web_prompt_title">网站消息</string>
     <string name="web_prompt_ok">好吧</string>
+    <string name="web_prompt_clear">清除</string>
     <string name="web_prompt_leave_title">离开此页面？</string>
     <string name="web_prompt_leave_message">您所做的更改可能无法保存.</string>
     <string name="web_prompt_leave">离开</string>

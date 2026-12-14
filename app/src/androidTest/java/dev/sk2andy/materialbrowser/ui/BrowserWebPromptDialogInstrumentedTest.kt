@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.sk2andy.materialbrowser.browser.BrowserDateTimeInputType
 import dev.sk2andy.materialbrowser.browser.BrowserWebPrompt
 import dev.sk2andy.materialbrowser.browser.BrowserWebPromptChoice
 import dev.sk2andy.materialbrowser.browser.BrowserWebPromptKind
@@ -74,6 +75,47 @@ class BrowserWebPromptDialogInstrumentedTest {
         composeRule.onNodeWithTag(BrowserWebPromptTestTags.Confirm).assertIsDisplayed().performClick()
 
         assertEquals(setOf("country-0", "ZW"), confirmed.get()?.split('\u001F')?.toSet())
+    }
+
+    @Test
+    fun datePromptShowsPickerAndReturnsHtmlDate() {
+        val confirmed = AtomicReference<String?>()
+        showDatePrompt(defaultValue = "2027-03-31", onConfirm = confirmed::set)
+
+        composeRule.onNodeWithTag(BrowserWebPromptTestTags.DatePicker).assertIsDisplayed()
+        composeRule.onNodeWithTag(BrowserWebPromptTestTags.Input).assertDoesNotExist()
+        composeRule.onNodeWithTag(BrowserWebPromptTestTags.Confirm).performClick()
+
+        assertEquals("2027-03-31", confirmed.get())
+    }
+
+    @Test
+    fun emptyDatePromptCanBeCleared() {
+        val confirmed = AtomicReference<String?>("unset")
+        showDatePrompt(defaultValue = "", onConfirm = confirmed::set)
+
+        composeRule.onNodeWithTag(BrowserWebPromptTestTags.Clear).performClick()
+
+        assertEquals("", confirmed.get())
+    }
+
+    private fun showDatePrompt(defaultValue: String, onConfirm: (String?) -> Unit) {
+        val prompt = requireNotNull(
+            BrowserWebPromptRules.sanitized(
+                id = 3,
+                tabId = "tab-a",
+                kind = BrowserWebPromptKind.DateTime,
+                title = null,
+                message = null,
+                defaultValue = defaultValue,
+                dateTimeType = BrowserDateTimeInputType.Date,
+            ),
+        )
+        composeRule.setContent {
+            MaterialBrowserTheme {
+                BrowserWebPromptDialog(prompt = prompt, onConfirm = onConfirm, onCancel = {})
+            }
+        }
     }
 
     private fun showLongChoicePrompt(allowMultiple: Boolean, onConfirm: (String?) -> Unit) {

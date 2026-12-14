@@ -238,6 +238,7 @@
     <string name="action_cancel">Prekliči</string>
     <string name="web_prompt_title">Sporočilo spletnega mesta</string>
     <string name="web_prompt_ok">V redu.</string>
+    <string name="web_prompt_clear">Počisti</string>
     <string name="web_prompt_leave_title">Zapustiti to stran?</string>
     <string name="web_prompt_leave_message">Spremembe, ki ste jih naredili, morda ne bodo shranjene.</string>
     <string name="web_prompt_leave">Pojdite.</string>

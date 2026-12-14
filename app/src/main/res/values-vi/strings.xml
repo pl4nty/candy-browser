@@ -234,6 +234,7 @@
     <string name="action_cancel">Hủy</string>
     <string name="web_prompt_title">Thông báo từ trang web</string>
     <string name="web_prompt_ok">Được rồi.</string>
+    <string name="web_prompt_clear">Xóa</string>
     <string name="web_prompt_leave_title">Rời khỏi trang này?</string>
     <string name="web_prompt_leave_message">Những thay đổi mà bạn đã thực hiện có thể không được lưu.</string>
     <string name="web_prompt_leave">Rời đi</string>

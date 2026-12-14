@@ -237,6 +237,7 @@
     <string name="action_cancel">Zrušit</string>
     <string name="web_prompt_title">Zpráva webové stránky</string>
     <string name="web_prompt_ok">OK</string>
+    <string name="web_prompt_clear">Vymazat</string>
     <string name="web_prompt_leave_title">Opustit tuto stránku?</string>
     <string name="web_prompt_leave_message">Provedené změny se nemusí uložit.</string>
     <string name="web_prompt_leave">Opustit</string>

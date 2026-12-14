@@ -97,6 +97,9 @@ internal data class BrowserEngineWebPromptRequest(
     val choices: List<BrowserWebPromptChoice> = emptyList(),
     val allowMultiple: Boolean = false,
     val shareUri: String? = null,
+    val dateTimeType: BrowserDateTimeInputType? = null,
+    val minValue: String? = null,
+    val maxValue: String? = null,
     val response: BrowserEngineWebPromptResponse,
 )
 
