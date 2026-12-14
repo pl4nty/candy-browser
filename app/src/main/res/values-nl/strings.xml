@@ -236,6 +236,7 @@
     <string name="action_cancel">Annuleren</string>
     <string name="web_prompt_title">Websitebericht</string>
     <string name="web_prompt_ok">Oké.</string>
+    <string name="web_prompt_clear">Wissen</string>
     <string name="web_prompt_leave_title">Laat deze pagina achter?</string>
     <string name="web_prompt_leave_message">Wijzigingen die u heeft aangebracht, kunnen niet worden opgeslagen.</string>
     <string name="web_prompt_leave">Ga weg.</string>

@@ -31,6 +31,9 @@ data class BrowserWebPrompt(
     val choices: List<BrowserWebPromptChoice> = emptyList(),
     val allowMultiple: Boolean = false,
     val shareUri: String? = null,
+    val dateTimeType: BrowserDateTimeInputType? = null,
+    val minValue: String? = null,
+    val maxValue: String? = null,
 )
 
 object BrowserWebPromptRules {
@@ -44,8 +47,12 @@ object BrowserWebPromptRules {
         choices: List<BrowserWebPromptChoice> = emptyList(),
         allowMultiple: Boolean = false,
         shareUri: String? = null,
+        dateTimeType: BrowserDateTimeInputType? = null,
+        minValue: String? = null,
+        maxValue: String? = null,
     ): BrowserWebPrompt? {
         if (id <= 0 || tabId.isBlank()) return null
+        val pickerType = dateTimeType.takeIf { kind == BrowserWebPromptKind.DateTime }
         return BrowserWebPrompt(
             id = id,
             tabId = tabId,
@@ -62,6 +69,9 @@ object BrowserWebPromptRules {
             },
             allowMultiple = allowMultiple,
             shareUri = displayValue(shareUri, MAX_MESSAGE_LENGTH),
+            dateTimeType = pickerType,
+            minValue = pickerType?.let { type -> BrowserDateTimePromptRules.sanitizedValue(type, minValue) },
+            maxValue = pickerType?.let { type -> BrowserDateTimePromptRules.sanitizedValue(type, maxValue) },
         )
     }
 

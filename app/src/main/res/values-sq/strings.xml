@@ -236,6 +236,7 @@
     <string name="action_cancel">Anulo</string>
     <string name="web_prompt_title">Mesazhi i faqes në internet</string>
     <string name="web_prompt_ok">Në rregull.</string>
+    <string name="web_prompt_clear">Pastro</string>
     <string name="web_prompt_leave_title">Lëre këtë faqe?</string>
     <string name="web_prompt_leave_message">Ndryshimet që keni bërë mund të mos ruhen.</string>
     <string name="web_prompt_leave">Largohu.</string>
