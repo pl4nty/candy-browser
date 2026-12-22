@@ -101,6 +101,52 @@ class ReaderExtractionScriptInstrumentedTest {
     }
 
     @Test
+    fun divParagraphsAreReadWhenThePageHasNoParagraphElements() {
+        val long = "Body text that is long enough to be read as a paragraph of the article itself. ".repeat(2).trim()
+        for (script in scripts) {
+            val blocks = extract(
+                """
+                    <div><div>Saved from</div><div>share</div><ul><li><a href="/nav">Navigation</a></li></ul></div>
+                    <article><div><div>Teaser card</div></div></article>
+                    <article><h1>Title</h1><div><div>Byline</div></div>
+                    <div><div>First $long</div><div>Short line.</div><div style="display:grid"><div>Advertisement</div></div></div>
+                    <h2><div>Section</div></h2>
+                    <div><div>Second <div style="display:inline"><a href="/lead">linked</a></div> $long</div></div>
+                    <blockquote><div>Quoted</div></blockquote><ul><li><div>Item</div></li></ul>
+                    <div><div>Third $long</div></div>
+                    <h3>Related</h3><ul><li><a href="/related">Related story</a></li></ul></article>
+                """.trimIndent(),
+                script,
+            ).getJSONArray("blocks")
+            assertEquals(
+                listOf(
+                    "heading" to "Title", "paragraph" to "First $long", "paragraph" to "Short line.",
+                    "heading" to "Section", "paragraph" to "Second linked $long", "paragraph" to "Quoted",
+                    "listitem" to "Item", "paragraph" to "Third $long",
+                ),
+                (0 until blocks.length()).map {
+                    blocks.getJSONObject(it).getString("kind") to blocks.getJSONObject(it).getString("text")
+                },
+            )
+            assertEquals(
+                "https://reader.test/lead",
+                blocks.getJSONObject(4).getJSONArray("links").getJSONObject(0).getString("url"),
+            )
+        }
+    }
+
+    @Test
+    fun divTextIsIgnoredWhenThePageHasParagraphElements() {
+        val long = "Text that is long enough to be read as a paragraph of the article itself. ".repeat(2).trim()
+        for (script in scripts) {
+            val blocks = extract("<article><p>$long</p><div>Widget $long</div></article>", script)
+                .getJSONArray("blocks")
+            assertEquals(1, blocks.length())
+            assertEquals(long, blocks.getJSONObject(0).getString("text"))
+        }
+    }
+
+    @Test
     fun extractionKeepsExistingBlockAndCharacterBounds() {
         for (script in scripts) {
             val manyBlocks = extract("<article>" + "<p>Paragraph</p>".repeat(605) + "</article>", script)

@@ -3056,7 +3056,22 @@ function extractCandyReaderPayload() {
       return rect.width >= 32 && rect.height >= 32 && rect.width * rect.height >= 4096;
     });
   })();
-  const source = document.querySelector("article") || document.querySelector("main") || document.body;
+  const textLength = node => (node.textContent || "").replace(/\s+/g, " ").trim().length;
+  const divParagraphs = Array.from(document.querySelectorAll("p")).some(node => textLength(node) >= 80) ? [] :
+    Array.from(document.querySelectorAll("div")).filter(node =>
+      !node.querySelector("div,p,ul,ol,table,blockquote,pre") && textLength(node) >= 80
+    );
+  const usesDivParagraphs = divParagraphs.length > 0;
+  const selectDivSource = () => {
+    const fallback = document.querySelector("main") || document.body;
+    const size = root => divParagraphs.reduce((sum, node) => sum + (root.contains(node) ? textLength(node) : 0), 0);
+    const [best] = Array.from(document.querySelectorAll("article"), node => ({node, size: size(node)}))
+      .sort((left, right) => right.size - left.size);
+    return best && best.size * 2 >= size(document.body) ? best.node :
+      size(fallback) * 2 >= size(document.body) ? fallback : document.body;
+  };
+  const source = usesDivParagraphs ? selectDivSource() :
+    document.querySelector("article") || document.querySelector("main") || document.body;
   if (!source) return { error: "missing-root", hasVisibleContent, visibleText };
   const isHidden = node => {
     const style = getComputedStyle(node);
@@ -3067,7 +3082,11 @@ function extractCandyReaderPayload() {
   const root = source.cloneNode(true);
   const originals = [source, ...source.querySelectorAll("*")];
   const copies = [root, ...root.querySelectorAll("*")];
+  const inlineDivs = new Set();
   originals.forEach((node, index) => {
+    if (usesDivParagraphs && node.tagName === "DIV" && getComputedStyle(node).display.startsWith("inline")) {
+      inlineDivs.add(copies[index]);
+    }
     if (!isHidden(node)) return;
     copies[index].replaceChildren();
     copies[index].remove();
@@ -3093,7 +3112,7 @@ function extractCandyReaderPayload() {
     if (!text || text.length < 2) return;
     const tag = node.tagName.toLowerCase();
     const kind = tag.startsWith("h") ? "heading" : tag === "blockquote" ? "quote" :
-      tag === "li" ? "listitem" : "paragraph";
+      tag === "li" || tag === "div" && node.closest("li") ? "listitem" : "paragraph";
     const links = Array.from(anchors)
       .slice(0, Math.min(40, 500 - totalLinks)).map((anchor) => ({
         label: clean(anchor.innerText || anchor.textContent, 300),
@@ -3108,26 +3127,52 @@ function extractCandyReaderPayload() {
     totalChars += text.length;
     totalLinks += links.length;
   };
+  const blockFor = element => {
+    if (!usesDivParagraphs) return element.closest("h1,h2,h3,h4,h5,h6,p,blockquote,li");
+    const heading = element.closest("h1,h2,h3,h4,h5,h6");
+    if (heading) return heading;
+    let block = element.closest("p,blockquote,li,div");
+    while (block && inlineDivs.has(block)) block = block.parentElement?.closest("p,blockquote,li,div");
+    return block;
+  };
+  const runs = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   let textNode;
   let run;
   while ((textNode = walker.nextNode())) {
     if (textNode.nodeType === 1 && textNode.tagName !== "BR") continue;
-    const node = textNode.parentElement.closest("h1,h2,h3,h4,h5,h6,p,blockquote,li");
+    const node = textNode.parentElement && blockFor(textNode.parentElement);
     if (!node) continue;
     if (run?.node !== node) {
-      if (run) appendBlock(run);
-      if (blocks.length >= 600 || totalChars >= 500000) {
-        run = null;
-        break;
-      }
-      run = { node, text: "", anchors: new Set() };
+      run = {node, text: "", linkedChars: 0, anchors: new Set()};
+      runs.push(run);
     }
     run.text += textNode.nodeType === 3 ? textNode.textContent : " ";
     const anchor = textNode.parentElement.closest("a[href]");
-    if (anchor) run.anchors.add(anchor);
+    if (anchor) {
+      run.anchors.add(anchor);
+      run.linkedChars += textNode.textContent.trim().length;
+    }
   }
-  if (run) appendBlock(run);
+  const selectDivRuns = () => {
+    const candidates = runs.filter(({node, text}) => text.trim() && !node.closest("figure,figcaption"));
+    const isHeading = ({node}) => /^H[1-6]$/.test(node.tagName);
+    const isLinkList = ({text, linkedChars}) => linkedChars * 2 >= text.trim().length;
+    const isBody = candidate => !isHeading(candidate) && !isLinkList(candidate) && candidate.text.trim().length >= 80;
+    const bodyParents = new Set(candidates.filter(isBody).flatMap(({node}) => [node, node.parentElement]));
+    const kept = candidates.filter(({node}) =>
+      node.tagName !== "DIV" || node.closest("li,blockquote") ||
+        bodyParents.has(node) || bodyParents.has(node.parentElement)
+    );
+    const first = kept.findIndex(isBody);
+    const last = kept.findLastIndex(isBody);
+    return kept.filter((candidate, index) =>
+      candidate.node.tagName === "H1" ||
+        (index >= first || !isLinkList(candidate)) &&
+        (index <= last || !isLinkList(candidate) && !isHeading(candidate))
+    );
+  };
+  (usesDivParagraphs ? selectDivRuns() : runs).forEach(appendBlock);
   return {
     title: clean(document.querySelector('meta[property="og:title"]')?.content, 500) ||
       clean(document.title, 500),
