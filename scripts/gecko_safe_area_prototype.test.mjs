@@ -136,6 +136,7 @@ function fixture({ density = 3, nativeTop = 96, envTop = nativeTop, simulateAnim
         const marker = /\[([^=]+)="([^"]+)"\]/.exec(part);
         if (marker) return this.getAttribute(marker[1]) === marker[2];
         const value = part.trim();
+        if (value === ':root') return this === document.documentElement;
         if (value === 'meta[name="theme-color" i]') {
           return this.localName === 'meta' && this.getAttribute('name') === 'theme-color';
         }
@@ -230,7 +231,7 @@ function fixture({ density = 3, nativeTop = 96, envTop = nativeTop, simulateAnim
         (plain.match(/\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+/g)?.length || 0) * 100 +
         (plain.match(/(?:^|\s)[a-z][\w-]*/gi)?.length || 0);
     };
-    for (const [name, camel] of [['position', 'position'], ['display', 'display'], ['top', 'top'], ['padding-top', 'paddingTop']]) {
+    for (const [name, camel] of [['position', 'position'], ['display', 'display'], ['top', 'top'], ['padding-top', 'paddingTop'], ['scroll-padding-top', 'scrollPaddingTop']]) {
       const inline = element.properties.get(name);
       if (inline) result[camel] = inline.value;
       if (inline?.priority === 'important' || element.authorImportant?.[name]) continue;
@@ -859,6 +860,59 @@ test('cover flow follows a sticky header that starts with an icon', () => {
   assert.equal(f.computed(header).top, '32px', 'Body padding must not look like an authored header inset');
   f.scrollTo(200); f.event('scroll'); f.flush();
   assert.equal(f.computed(header).top, '32px');
+});
+
+test('cover flow does not count skipped overlays towards its depth', () => {
+  const f = fixture({ viewportContent: 'viewport-fit=cover' });
+  const flowTop = () => Number.parseFloat(f.computed(f.body).paddingTop) || 0;
+  const flow = (element, top, height) => Object.defineProperty(element, 'rect', { get: () => ({
+    top: flowTop() + top, left: 0, width: 800, height, right: 800, bottom: flowTop() + top + height,
+  }) });
+  const overlay = (parent) => {
+    const element = parent.append(f.element('fixed', '500px'));
+    element.rect = { top: 500, left: 0, width: 800, height: 80, right: 800, bottom: 580 };
+  };
+  let parent = flow(f.element('static', 'auto'), 0, 900);
+  for (let level = 0; level < 5; level++) {
+    if (level === 2) overlay(parent);
+    if (level === 3) for (let index = 0; index < 3; index++) overlay(parent);
+    parent = flow(parent.append(f.element('static', 'auto')), 0, 900);
+  }
+  const header = flow(parent.append(f.element('sticky', '0px', 'header')), 0, 52);
+  header.append(f.context.document.createElement('svg'));
+  flow(parent.append(f.element('static', 'auto', 'article')), 52, 400);
+
+  f.start();
+  assert.equal(f.computed(f.body).paddingTop, '32px');
+  assert.equal(f.computed(header).top, '32px');
+});
+
+test('body protection moves an authored scroll offset with the header', () => {
+  const f = fixture({ viewportContent: 'viewport-fit=cover' });
+  const root = f.context.document.documentElement;
+  root.computed.scrollPaddingTop = '52px';
+  const header = f.element('sticky', '0px', 'header');
+  header.rect = { top: 0, left: 0, width: 800, height: 52, right: 800, bottom: 52 };
+  header.append(f.context.document.createElement('svg'));
+
+  f.start();
+  assert.equal(f.computed(f.body).paddingTop, '32px');
+  assert.equal(f.computed(root).scrollPaddingTop, '84px');
+  f.scrollTo(200); f.event('scroll'); f.flush();
+  assert.equal(f.computed(root).scrollPaddingTop, '84px', 'Rechecks do not add a second inset');
+});
+
+test('body protection leaves an unset scroll offset alone', () => {
+  const f = fixture({ viewportContent: 'viewport-fit=cover' });
+  const root = f.context.document.documentElement;
+  root.computed.scrollPaddingTop = 'auto';
+  const header = f.element('sticky', '0px', 'header');
+  header.rect = { top: 0, left: 0, width: 800, height: 52, right: 800, bottom: 52 };
+  header.append(f.context.document.createElement('svg'));
+
+  f.start();
+  assert.equal(f.computed(f.body).paddingTop, '32px');
+  assert.equal(f.computed(root).scrollPaddingTop, 'auto');
 });
 
 test('cover flow keeps a hero under an overlaid sticky header', () => {

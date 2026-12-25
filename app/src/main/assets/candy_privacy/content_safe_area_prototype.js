@@ -26,6 +26,7 @@
   let markerName = "";
   let markerId = 0;
   let layer = null;
+  let scrollPaddingRule = null;
   let fullscreenRoot = document.fullscreenElement;
   let selectorLayer = null;
   let selectorScan = null;
@@ -314,6 +315,7 @@
     if (!document.body || globalThis.CandyRedditSafeArea?.flowProtected() === true) return false;
     if ((pixels(getComputedStyle(document.body).paddingTop) || 0) >= safeTop - 0.5) return false;
     let element = document.body.firstElementChild;
+    let depth = 0;
     for (let inspected = 0; element && inspected < 16; inspected++) {
       const style = getComputedStyle(element);
       if (["fixed", "absolute"].includes(style.position) || !visibleNearTop(element, style, safeTop)) {
@@ -328,8 +330,9 @@
         element = element.nextElementSibling;
         continue;
       }
-      if (element.firstElementChild && inspected < 8) {
+      if (element.firstElementChild && depth < 8) {
         element = element.firstElementChild;
+        depth++;
         continue;
       }
       let child = element.firstChild;
@@ -1915,6 +1918,18 @@
     bodyProtectionResizeObserver.observe(body, { box: "border-box" });
   }
 
+  function protectScrollPadding() {
+    if (!layer?.sheet || scrollPaddingRule?.style.getPropertyValue("scroll-padding-top")) return;
+    const padding = pixels(getComputedStyle(document.documentElement).scrollPaddingTop);
+    if (padding === null || padding <= 0) return;
+    if (!scrollPaddingRule) {
+      const index = layer.sheet.insertRule(":root {}", layer.sheet.cssRules.length);
+      scrollPaddingRule = layer.sheet.cssRules[index];
+    }
+    // Not important, so more specific author states such as :has(input:focus) still win.
+    scrollPaddingRule.style.setProperty("scroll-padding-top", `${padding + inset}px`);
+  }
+
   function protectBody() {
     if (!configuration?.active || (cleanup.length && !configuration.cover) ||
         !document.body || !document.documentElement) return;
@@ -1935,6 +1950,7 @@
       // in this same task, so later parser CSS is preserved without a paint gap.
       globalThis.CandyContentTopInset?.clearBodyUserCss?.();
       rules.get(document.body)?.rule.style.removeProperty("padding-top");
+      scrollPaddingRule?.style.removeProperty("scroll-padding-top");
       refreshBodyAtReady = false;
     }
     const style = getComputedStyle(document.body);
@@ -1942,6 +1958,7 @@
     if (padding !== null && (!configuration.cover ||
         withAuthorTopStyles(() => coverFlowNeedsProtection(inset)) === true)) {
       applyRule(document.body, "padding-top", `${flowProtected ? padding : Math.max(padding, inset)}px`);
+      if (!flowProtected && padding < inset) protectScrollPadding();
     }
     redditFlowProtected = flowProtected;
     classify(document.body, style);
@@ -2523,6 +2540,7 @@
     // Remove protection before any fresh computed-style read for the next inset.
     layer?.remove();
     layer = null;
+    scrollPaddingRule = null;
     selectorLayer?.remove();
     selectorLayer = null;
     cleanup.push(...rules);
