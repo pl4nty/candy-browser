@@ -296,6 +296,20 @@
     return protectedElements;
   }
 
+  function isUnprotectedStickyHeader(element, style, safeTop) {
+    const top = pixels(style.top);
+    return style.position === "sticky" && top !== null && top >= 0 &&
+      top + (pixels(style.paddingTop) || 0) < safeTop - 0.5 &&
+      !(element.firstElementChild?.getBoundingClientRect().top >= safeTop - 0.5);
+  }
+
+  function overlaysNextContent(header) {
+    const content = nextHeaderContentAnchor(header);
+    if (!content || ["fixed", "absolute"].includes(getComputedStyle(content).position)) return false;
+    const rect = content.getBoundingClientRect();
+    return rect.height > 1 && rect.top <= header.getBoundingClientRect().top + 1;
+  }
+
   function coverFlowNeedsProtection(safeTop) {
     if (!document.body || globalThis.CandyRedditSafeArea?.flowProtected() === true) return false;
     if ((pixels(getComputedStyle(document.body).paddingTop) || 0) >= safeTop - 0.5) return false;
@@ -308,6 +322,12 @@
       }
       if ((pixels(style.paddingTop) || 0) >= safeTop - 0.5 ||
           ["video", "canvas", "img", "svg"].includes(element.localName)) return false;
+      if (isUnprotectedStickyHeader(element, style, safeTop)) {
+        // Moving a sticky header leaves its flow behind, unless a hero already sits under it.
+        if (!overlaysNextContent(element)) return true;
+        element = element.nextElementSibling;
+        continue;
+      }
       if (element.firstElementChild && inspected < 8) {
         element = element.firstElementChild;
         continue;
@@ -1800,8 +1820,11 @@
       return;
     }
     if (configuration.cover) {
+      // Our own body padding also moves the child of an in-flow header.
+      const bodyInset = style.position === "sticky" ?
+        pixels(rules.get(document.body)?.rule.style.getPropertyValue("padding-top")) || 0 : 0;
       if (top >= inset - 0.5 || top + (pixels(style.paddingTop) || 0) >= inset - 0.5 ||
-          (refreshTop ? style.authorChildTop : element.firstElementChild?.getBoundingClientRect().top) >= inset - 0.5) {
+          (refreshTop ? style.authorChildTop : element.firstElementChild?.getBoundingClientRect().top - bodyInset) >= inset - 0.5) {
         if (refreshTop) releaseElementTop(element);
         return;
       }
@@ -1916,7 +1939,8 @@
     }
     const style = getComputedStyle(document.body);
     const padding = pixels(style.paddingTop);
-    if (padding !== null && (!configuration.cover || coverFlowNeedsProtection(inset) === true)) {
+    if (padding !== null && (!configuration.cover ||
+        withAuthorTopStyles(() => coverFlowNeedsProtection(inset)) === true)) {
       applyRule(document.body, "padding-top", `${flowProtected ? padding : Math.max(padding, inset)}px`);
     }
     redditFlowProtected = flowProtected;
@@ -1925,8 +1949,8 @@
     if (bodyChanged) { watchBodyProtection(); watchBodyProtectionSize(); }
     else verifyBodyProtection();
     if (document.readyState === "loading") refreshBodyAtReady = true;
-    // Cover flow can start with an SVG logo and need no body padding. Its
-    // sticky header still needs protection before the parser's first paint.
+    // A sticky header needs protection before the parser's first paint,
+    // whether or not its flow needs body padding.
     if (configuration.cover && document.readyState === "loading") seedSemanticHeaders(true);
     seedInitialDom();
   }
