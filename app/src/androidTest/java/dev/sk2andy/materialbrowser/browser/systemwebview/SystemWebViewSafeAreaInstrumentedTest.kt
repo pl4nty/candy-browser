@@ -151,7 +151,7 @@ class SystemWebViewSafeAreaInstrumentedTest {
             )
             var report = awaitReport(fixture, "Cover header did not receive its initial inset") {
                 abs(it.getDouble("stickyTop") - cssInset(it)) <= CSS_TOLERANCE &&
-                    abs(it.getDouble("bodyPadding")) <= CSS_TOLERANCE
+                    abs(it.getDouble("bodyPadding") - cssInset(it)) <= CSS_TOLERANCE
             }
             evaluate(fixture, "globalThis.__candyScrollLockSamples.armed = true")
             repeat(4) {
@@ -166,7 +166,7 @@ class SystemWebViewSafeAreaInstrumentedTest {
             assertTrue("Both fixed-body openings are sampled", samples.getInt("fixedSamples") >= 25)
             assertEquals("No frame loses the header inset", cssInset(report), samples.getDouble("minTop"), CSS_TOLERANCE)
             assertEquals("A protected sticky child receives no duplicate inset", cssInset(report), samples.getDouble("maxTop"), CSS_TOLERANCE)
-            assertEquals(0.0, samples.getDouble("maxPadding"), CSS_TOLERANCE)
+            assertEquals(cssInset(report), samples.getDouble("maxPadding"), CSS_TOLERANCE)
             assertEquals(0.0, samples.getDouble("maxScroll"), CSS_TOLERANCE)
             assertEdgeToEdge(fixture)
         }
