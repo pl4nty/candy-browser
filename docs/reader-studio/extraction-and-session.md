@@ -5,6 +5,7 @@
 | Stage | Source | Boundary |
 | --- | --- | --- |
 | DOM selection | `ReaderExtractionScript` / Candy's internal Gecko content script | Clone `article`, `main`, or body; filter hidden elements using original computed styles, remove active/non-article elements, and emit nested text once in reading order |
+| Pages without paragraphs | `ReaderExtractionScript` / Gecko content script | When no `<p>` holds 80 characters (archive.today rewrites every `<p>` as `<div>`), read `<div>` text beside long body text and select the `article` holding most of it |
 | Engine result decode | `ReaderExtractionParser` | Decode WebView-quoted or Gecko raw JSON; bound size and shape; map malformed results to typed failure |
 | Sanitization | `ReaderExtractionContract` | Accept only HTTP(S) source/links; normalize text; cap blocks, chars and links |
 | Session | `ReaderStudioSessionRules` | Bind extraction to selected tab and request ID; reject stale results |
