@@ -136,6 +136,7 @@ function fixture({ density = 3, nativeTop = 96, envTop = nativeTop, simulateAnim
         const marker = /\[([^=]+)="([^"]+)"\]/.exec(part);
         if (marker) return this.getAttribute(marker[1]) === marker[2];
         const value = part.trim();
+        if (value === ':root') return this === document.documentElement;
         if (value === 'meta[name="theme-color" i]') {
           return this.localName === 'meta' && this.getAttribute('name') === 'theme-color';
         }
@@ -230,7 +231,7 @@ function fixture({ density = 3, nativeTop = 96, envTop = nativeTop, simulateAnim
         (plain.match(/\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+/g)?.length || 0) * 100 +
         (plain.match(/(?:^|\s)[a-z][\w-]*/gi)?.length || 0);
     };
-    for (const [name, camel] of [['position', 'position'], ['display', 'display'], ['top', 'top'], ['padding-top', 'paddingTop']]) {
+    for (const [name, camel] of [['position', 'position'], ['display', 'display'], ['top', 'top'], ['padding-top', 'paddingTop'], ['scroll-padding-top', 'scrollPaddingTop']]) {
       const inline = element.properties.get(name);
       if (inline) result[camel] = inline.value;
       if (inline?.priority === 'important' || element.authorImportant?.[name]) continue;
@@ -787,7 +788,7 @@ test('cover body scroll lock gains its inset before the debounced worker', () =>
   const logo = f.context.document.createElement('svg');
   header.append(logo);
   f.start();
-  assert.equal(f.computed(f.body).paddingTop, '0px');
+  assert.equal(f.computed(f.body).paddingTop, '32px');
   assert.equal(f.computed(header).top, '32px');
 
   f.event('click', 'document', header);
@@ -795,10 +796,10 @@ test('cover body scroll lock gains its inset before the debounced worker', () =>
   f.body.computed.top = '0px';
   f.body.classes = ['scroll-locked'];
   f.mutate(f.body, 'class');
-  assert.equal(f.computed(f.body).top, '32px', 'The containing block is protected before any worker runs');
-  assert.equal(f.computed(f.body).paddingTop, '0px');
+  assert.equal(f.computed(f.body).paddingTop, '32px', 'The containing block is protected before any worker runs');
+  assert.equal(f.computed(f.body).top, '0px');
   f.flush();
-  assert.equal(f.computed(f.body).top, '32px');
+  assert.equal(f.computed(f.body).top, '0px');
 
   f.body.computed.position = 'static';
   f.body.computed.top = 'auto';
@@ -810,7 +811,8 @@ test('cover body scroll lock gains its inset before the debounced worker', () =>
   f.body.computed.top = '0px';
   f.body.classes = ['scroll-locked'];
   f.mutate(f.body, 'class');
-  assert.equal(f.computed(f.body).top, '32px', 'Reopening does not add a second inset');
+  assert.equal(f.computed(f.body).paddingTop, '32px');
+  assert.equal(f.computed(f.body).top, '0px', 'Reopening does not add a second inset');
 });
 
 test('cover body scroll lock keeps existing body padding without another top inset', () => {
@@ -840,6 +842,106 @@ test('cover body scroll lock keeps existing body padding without another top ins
   }
 });
 
+test('cover flow follows a sticky header that starts with an icon', () => {
+  const f = fixture({ viewportContent: 'viewport-fit=cover' });
+  const flowTop = () => Number.parseFloat(f.computed(f.body).paddingTop) || 0;
+  const wrapper = f.element('static', 'auto');
+  Object.defineProperty(wrapper, 'rect', { get: () => ({ top: flowTop(), left: 0, width: 800, height: 900, right: 800, bottom: flowTop() + 900 }) });
+  const header = wrapper.append(f.element('sticky', '0px', 'header'));
+  Object.defineProperty(header, 'rect', { get: () => ({ top: flowTop(), left: 0, width: 800, height: 52, right: 800, bottom: flowTop() + 52 }) });
+  const back = header.append(f.element('static', 'auto', 'button'));
+  Object.defineProperty(back, 'rect', { get: () => ({ top: flowTop() + 8, left: 0, width: 32, height: 32, right: 32, bottom: flowTop() + 40 }) });
+  back.append(f.context.document.createElement('svg'));
+  const post = wrapper.append(f.element('static', 'auto', 'article'));
+  Object.defineProperty(post, 'rect', { get: () => ({ top: flowTop() + 52, left: 0, width: 800, height: 400, right: 800, bottom: flowTop() + 452 }) });
+
+  f.start();
+  assert.equal(f.computed(f.body).paddingTop, '32px', 'The post moves with the header');
+  assert.equal(f.computed(header).top, '32px', 'Body padding must not look like an authored header inset');
+  f.scrollTo(200); f.event('scroll'); f.flush();
+  assert.equal(f.computed(header).top, '32px');
+});
+
+test('cover flow does not count skipped overlays towards its depth', () => {
+  const f = fixture({ viewportContent: 'viewport-fit=cover' });
+  const flowTop = () => Number.parseFloat(f.computed(f.body).paddingTop) || 0;
+  const flow = (element, top, height) => Object.defineProperty(element, 'rect', { get: () => ({
+    top: flowTop() + top, left: 0, width: 800, height, right: 800, bottom: flowTop() + top + height,
+  }) });
+  const overlay = (parent) => {
+    const element = parent.append(f.element('fixed', '500px'));
+    element.rect = { top: 500, left: 0, width: 800, height: 80, right: 800, bottom: 580 };
+  };
+  let parent = flow(f.element('static', 'auto'), 0, 900);
+  for (let level = 0; level < 5; level++) {
+    if (level === 2) overlay(parent);
+    if (level === 3) for (let index = 0; index < 3; index++) overlay(parent);
+    parent = flow(parent.append(f.element('static', 'auto')), 0, 900);
+  }
+  const header = flow(parent.append(f.element('sticky', '0px', 'header')), 0, 52);
+  header.append(f.context.document.createElement('svg'));
+  flow(parent.append(f.element('static', 'auto', 'article')), 52, 400);
+
+  f.start();
+  assert.equal(f.computed(f.body).paddingTop, '32px');
+  assert.equal(f.computed(header).top, '32px');
+});
+
+test('body protection moves an authored scroll offset with the header', () => {
+  const f = fixture({ viewportContent: 'viewport-fit=cover' });
+  const root = f.context.document.documentElement;
+  root.computed.scrollPaddingTop = '52px';
+  const header = f.element('sticky', '0px', 'header');
+  header.rect = { top: 0, left: 0, width: 800, height: 52, right: 800, bottom: 52 };
+  header.append(f.context.document.createElement('svg'));
+
+  f.start();
+  assert.equal(f.computed(f.body).paddingTop, '32px');
+  assert.equal(f.computed(root).scrollPaddingTop, '84px');
+  f.scrollTo(200); f.event('scroll'); f.flush();
+  assert.equal(f.computed(root).scrollPaddingTop, '84px', 'Rechecks do not add a second inset');
+});
+
+test('body protection leaves an unset scroll offset alone', () => {
+  const f = fixture({ viewportContent: 'viewport-fit=cover' });
+  const root = f.context.document.documentElement;
+  root.computed.scrollPaddingTop = 'auto';
+  const header = f.element('sticky', '0px', 'header');
+  header.rect = { top: 0, left: 0, width: 800, height: 52, right: 800, bottom: 52 };
+  header.append(f.context.document.createElement('svg'));
+
+  f.start();
+  assert.equal(f.computed(f.body).paddingTop, '32px');
+  assert.equal(f.computed(root).scrollPaddingTop, 'auto');
+});
+
+test('cover flow keeps a hero under an overlaid sticky header', () => {
+  const f = fixture({ viewportContent: 'viewport-fit=cover' });
+  const header = f.element('sticky', '0px', 'header');
+  header.rect = { top: 0, left: 0, width: 800, height: 52, right: 800, bottom: 52 };
+  header.append(f.context.document.createElement('svg'));
+  const hero = f.element('static', 'auto', 'section');
+  hero.rect = { top: 0, left: 0, width: 800, height: 400, right: 800, bottom: 400 };
+
+  f.start();
+  assert.equal(f.computed(f.body).paddingTop, '0px');
+  assert.equal(f.computed(header).top, '32px');
+});
+
+test('cover flow leaves an authored sticky header inset alone', () => {
+  const f = fixture({ viewportContent: 'viewport-fit=cover' });
+  const header = f.element('sticky', '0px', 'header');
+  header.style.setProperty('padding-top', '32px');
+  header.rect = { top: 0, left: 0, width: 800, height: 84, right: 800, bottom: 84 };
+  header.append(f.context.document.createElement('svg'));
+  const post = f.element('static', 'auto', 'article');
+  post.rect = { top: 84, left: 0, width: 800, height: 400, right: 800, bottom: 484 };
+
+  f.start();
+  assert.equal(f.computed(f.body).paddingTop, '0px');
+  assert.equal(f.computed(header).top, '0px');
+});
+
 test('loading cover protects an SVG-first sticky header synchronously', () => {
   const f = fixture({ viewportContent: 'viewport-fit=cover' });
   f.context.document.readyState = 'loading';
@@ -848,7 +950,7 @@ test('loading cover protects an SVG-first sticky header synchronously', () => {
   header.append(f.context.document.createElement('svg'));
   f.start(false);
   assert.equal(f.computed(header).top, '32px', 'Protection precedes the first worker or parser completion');
-  assert.equal(f.computed(f.body).paddingTop, '0px');
+  assert.equal(f.computed(f.body).paddingTop, '32px');
 });
 
 test('loading cover protects a header promoted by parser-time CSS without a quiet delay', () => {
@@ -864,7 +966,7 @@ test('loading cover protects a header promoted by parser-time CSS without a quie
   header.classes = ['styled'];
   f.mutate(header, 'class');
   assert.equal(f.computed(header).top, '32px', 'Parser-time promotion needs no trusted click or worker');
-  assert.equal(f.computed(f.body).paddingTop, '0px');
+  assert.equal(f.computed(f.body).paddingTop, '32px');
 });
 
 test('immediate cover body protection keeps the changed-element interaction gates', () => {

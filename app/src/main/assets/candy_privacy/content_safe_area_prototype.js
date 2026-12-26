@@ -26,6 +26,7 @@
   let markerName = "";
   let markerId = 0;
   let layer = null;
+  let scrollPaddingRule = null;
   let fullscreenRoot = document.fullscreenElement;
   let selectorLayer = null;
   let selectorScan = null;
@@ -296,10 +297,25 @@
     return protectedElements;
   }
 
+  function isUnprotectedStickyHeader(element, style, safeTop) {
+    const top = pixels(style.top);
+    return style.position === "sticky" && top !== null && top >= 0 &&
+      top + (pixels(style.paddingTop) || 0) < safeTop - 0.5 &&
+      !(element.firstElementChild?.getBoundingClientRect().top >= safeTop - 0.5);
+  }
+
+  function overlaysNextContent(header) {
+    const content = nextHeaderContentAnchor(header);
+    if (!content || ["fixed", "absolute"].includes(getComputedStyle(content).position)) return false;
+    const rect = content.getBoundingClientRect();
+    return rect.height > 1 && rect.top <= header.getBoundingClientRect().top + 1;
+  }
+
   function coverFlowNeedsProtection(safeTop) {
     if (!document.body || globalThis.CandyRedditSafeArea?.flowProtected() === true) return false;
     if ((pixels(getComputedStyle(document.body).paddingTop) || 0) >= safeTop - 0.5) return false;
     let element = document.body.firstElementChild;
+    let depth = 0;
     for (let inspected = 0; element && inspected < 16; inspected++) {
       const style = getComputedStyle(element);
       if (["fixed", "absolute"].includes(style.position) || !visibleNearTop(element, style, safeTop)) {
@@ -308,8 +324,15 @@
       }
       if ((pixels(style.paddingTop) || 0) >= safeTop - 0.5 ||
           ["video", "canvas", "img", "svg"].includes(element.localName)) return false;
-      if (element.firstElementChild && inspected < 8) {
+      if (isUnprotectedStickyHeader(element, style, safeTop)) {
+        // Moving a sticky header leaves its flow behind, unless a hero already sits under it.
+        if (!overlaysNextContent(element)) return true;
+        element = element.nextElementSibling;
+        continue;
+      }
+      if (element.firstElementChild && depth < 8) {
         element = element.firstElementChild;
+        depth++;
         continue;
       }
       let child = element.firstChild;
@@ -1800,8 +1823,11 @@
       return;
     }
     if (configuration.cover) {
+      // Our own body padding also moves the child of an in-flow header.
+      const bodyInset = style.position === "sticky" ?
+        pixels(rules.get(document.body)?.rule.style.getPropertyValue("padding-top")) || 0 : 0;
       if (top >= inset - 0.5 || top + (pixels(style.paddingTop) || 0) >= inset - 0.5 ||
-          (refreshTop ? style.authorChildTop : element.firstElementChild?.getBoundingClientRect().top) >= inset - 0.5) {
+          (refreshTop ? style.authorChildTop : element.firstElementChild?.getBoundingClientRect().top - bodyInset) >= inset - 0.5) {
         if (refreshTop) releaseElementTop(element);
         return;
       }
@@ -1892,6 +1918,18 @@
     bodyProtectionResizeObserver.observe(body, { box: "border-box" });
   }
 
+  function protectScrollPadding() {
+    if (!layer?.sheet || scrollPaddingRule?.style.getPropertyValue("scroll-padding-top")) return;
+    const padding = pixels(getComputedStyle(document.documentElement).scrollPaddingTop);
+    if (padding === null || padding <= 0) return;
+    if (!scrollPaddingRule) {
+      const index = layer.sheet.insertRule(":root {}", layer.sheet.cssRules.length);
+      scrollPaddingRule = layer.sheet.cssRules[index];
+    }
+    // Not important, so more specific author states such as :has(input:focus) still win.
+    scrollPaddingRule.style.setProperty("scroll-padding-top", `${padding + inset}px`);
+  }
+
   function protectBody() {
     if (!configuration?.active || (cleanup.length && !configuration.cover) ||
         !document.body || !document.documentElement) return;
@@ -1912,12 +1950,15 @@
       // in this same task, so later parser CSS is preserved without a paint gap.
       globalThis.CandyContentTopInset?.clearBodyUserCss?.();
       rules.get(document.body)?.rule.style.removeProperty("padding-top");
+      scrollPaddingRule?.style.removeProperty("scroll-padding-top");
       refreshBodyAtReady = false;
     }
     const style = getComputedStyle(document.body);
     const padding = pixels(style.paddingTop);
-    if (padding !== null && (!configuration.cover || coverFlowNeedsProtection(inset) === true)) {
+    if (padding !== null && (!configuration.cover ||
+        withAuthorTopStyles(() => coverFlowNeedsProtection(inset)) === true)) {
       applyRule(document.body, "padding-top", `${flowProtected ? padding : Math.max(padding, inset)}px`);
+      if (!flowProtected && padding < inset) protectScrollPadding();
     }
     redditFlowProtected = flowProtected;
     classify(document.body, style);
@@ -1925,8 +1966,8 @@
     if (bodyChanged) { watchBodyProtection(); watchBodyProtectionSize(); }
     else verifyBodyProtection();
     if (document.readyState === "loading") refreshBodyAtReady = true;
-    // Cover flow can start with an SVG logo and need no body padding. Its
-    // sticky header still needs protection before the parser's first paint.
+    // A sticky header needs protection before the parser's first paint,
+    // whether or not its flow needs body padding.
     if (configuration.cover && document.readyState === "loading") seedSemanticHeaders(true);
     seedInitialDom();
   }
@@ -2499,6 +2540,7 @@
     // Remove protection before any fresh computed-style read for the next inset.
     layer?.remove();
     layer = null;
+    scrollPaddingRule = null;
     selectorLayer?.remove();
     selectorLayer = null;
     cleanup.push(...rules);

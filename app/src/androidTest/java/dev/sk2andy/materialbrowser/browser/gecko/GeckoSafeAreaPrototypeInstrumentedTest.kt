@@ -356,7 +356,7 @@ class GeckoSafeAreaPrototypeInstrumentedTest {
                     assertTrue("Both scroll-lock openings are sampled before and after worker settlement", report.getInt("fixedSamples") >= 20)
                     assertEquals("The first scroll lock never drops the sticky header", safeTop, report.getDouble("minTop"), 0.5)
                     assertEquals("Repeated scroll locks never duplicate the header inset", safeTop, report.getDouble("maxTop"), 0.5)
-                    assertEquals("SVG header content does not acquire body padding", 0.0, report.getDouble("maxPadding"), 0.5)
+                    assertEquals("SVG header content follows its header by one inset", safeTop, report.getDouble("maxPadding"), 0.5)
                     assertEquals("Opening and closing the menu does not scroll the document", 0.0, report.getDouble("maxScroll"), 0.5)
                 } finally {
                     scenario.onActivity {
@@ -897,14 +897,14 @@ class GeckoSafeAreaPrototypeInstrumentedTest {
                     assertEquals("Header clears the safe area from the first policy-ready frame", safeTop, held.getDouble("firstPolicyHeaderY"), 0.5)
                     assertEquals("Header never enters the safe area while parsing is blocked", safeTop, held.getDouble("minHeaderY"), 0.5)
                     assertEquals("Header receives only one inset while parsing is blocked", safeTop, held.getDouble("maxHeaderY"), 0.5)
-                    assertEquals("SVG-first header does not acquire body padding", 0.0, held.getDouble("maxBodyPadding"), 0.5)
+                    assertEquals("Content follows the SVG-first header by one inset", safeTop, held.getDouble("maxBodyPadding"), 0.5)
                     releaseParser.countDown()
                     val loaded = awaitReport(title) {
                         !it.getBoolean("bootstrap") && it.getBoolean("loaded") && it.getInt("afterLoadSamples") >= 8
                     }
                     assertEquals("DOM readiness adds no header jump", safeTop, loaded.getDouble("minHeaderY"), 0.5)
                     assertEquals("Load completion adds no header jump", safeTop, loaded.getDouble("maxHeaderY"), 0.5)
-                    assertEquals("Load completion adds no body padding", 0.0, loaded.getDouble("maxBodyPadding"), 0.5)
+                    assertEquals("Load completion adds no second body inset", safeTop, loaded.getDouble("maxBodyPadding"), 0.5)
                     println("Prototype cover parser completion: $loaded")
                 } finally {
                     releaseParser.countDown()
