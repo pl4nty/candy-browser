@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -293,7 +295,21 @@ internal fun BoxScope.BrowserAddressChrome(
         )
     }
 
-    val addressBarDockingAvailable = AddressBarDockingRules.isAvailable(
+    // The fast action button stands in for the address pill, which only appears while editing,
+    // in the tab overview, for command feedback, or to host its main menu.
+    val fastActionReplacesBar = controller.isFastActionButtonEnabled
+    var fastActionMenuRequestId by remember { mutableIntStateOf(0) }
+    var fastActionMenuPending by remember { mutableStateOf(false) }
+    var addressBarMenuOpen by remember { mutableStateOf(false) }
+    val addressBarShown = !fastActionReplacesBar ||
+        addressEditorVisible ||
+        commandFeedback != null ||
+        tabOverviewVisible ||
+        tabOverviewOpening ||
+        addressBarMorphInFront ||
+        fastActionMenuPending ||
+        addressBarMenuOpen
+    val addressBarDockingAvailable = !fastActionReplacesBar && AddressBarDockingRules.isAvailable(
         settingEnabled = controller.isAddressBarDockingEnabled,
         isBlankTab = selectedTab.url == BLANK_URL,
     )
@@ -338,7 +354,7 @@ internal fun BoxScope.BrowserAddressChrome(
         ),
     )
     var addressBarBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
-    val canAutoMinimize = hasHttpPage && !wideWindow && effectiveAddressBarDockPlacement == null &&
+    val canAutoMinimize = !fastActionReplacesBar && hasHttpPage && !wideWindow && effectiveAddressBarDockPlacement == null &&
         (controller.isHideAddressBarOnScrollEnabled || controller.isCompactAddressBarAfterLoadEnabled) &&
         !rememberAddressBarTouchExploration()
     val scrollHideEnabled = canAutoMinimize && controller.isHideAddressBarOnScrollEnabled
@@ -347,6 +363,12 @@ internal fun BoxScope.BrowserAddressChrome(
         !addressEditorVisible && !settingsVisible && !linkPeekAddressBarExpanded &&
         !tabOverviewOpening && !tabOverviewVisible && !overviewGestureActive &&
         commandFeedback == null && controller.findInPageState == null
+    LaunchedEffect(addressBarShown) {
+        if (!addressBarShown) {
+            addressBarBoundsInRoot = null
+            bottomBarTopPx.floatValue = Float.NaN
+        }
+    }
     val autoDockGeometryAvailable = addressBarDockingAvailable &&
         !scrollHidden &&
         effectiveAddressBarDockPlacement == null &&
@@ -410,14 +432,19 @@ internal fun BoxScope.BrowserAddressChrome(
             controller.clearAutoParkedAddressBarBounds()
         }
     }
-    BrowserBottomBar(
+    if (addressBarShown) BrowserBottomBar(
         onOpenMenuSettings = onOpenMenuSettings,
         menuDismissRequestId = menuDismissRequestId,
+        menuOpenRequestId = if (fastActionMenuPending) fastActionMenuRequestId else 0,
+        onMenuOpenChanged = { open ->
+            addressBarMenuOpen = open
+            if (open) fastActionMenuPending = false
+        },
         tab = selectedTab,
         favicon = controller.favicons[selectedTab.id],
         pageTranslationProvider = controller.pageTranslationProvider,
         compact = (compactFromLoad || controller.isBottomBarCompact && !scrollHideEnabled) &&
-            !linkPeekAddressBarExpanded && !wideWindow,
+            !fastActionReplacesBar && !linkPeekAddressBarExpanded && !wideWindow,
         scrollHidden = scrollHidden,
         dockState = AddressBarDockState(
             enabled = addressBarDockingAvailable,
@@ -425,6 +452,8 @@ internal fun BoxScope.BrowserAddressChrome(
         ),
         dockTargetEdge = controller.lastAddressBarDockEdge,
         editing = addressEditorVisible,
+        // The pill was hidden, so the editor opens without the resting actions fading out.
+        editorStartsFullWidth = fastActionReplacesBar,
         addressBarStyle = controller.appearanceSettings.addressBarStyle,
         addressLoadStyle = controller.appearanceSettings.addressLoadStyle,
         actionLayout = controller.addressBarActionLayout,
@@ -778,6 +807,64 @@ internal fun BoxScope.BrowserAddressChrome(
                 },
             ),
     )
+
+    if (
+        fastActionReplacesBar &&
+        !tabOverviewVisible &&
+        !tabOverviewOpening &&
+        !addressEditorVisible &&
+        !settingsVisible &&
+        !addressBarMenuOpen &&
+        commandFeedback == null
+    ) {
+        val density = LocalDensity.current
+        val navigationBarPadding = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+        val recentFastActionTabs = remember(controller.activeTabs) {
+            val tabsById = controller.activeTabs.associateBy(BrowserTab::id)
+            FastActionButtonRules.recentTabIds(
+                controller.activeTabs.map { FastActionTabRecency(it.id, it.lastAccessedAt) },
+            ).mapNotNull(tabsById::get)
+        }
+        FastActionButton(
+            availability = FastActionAvailability(
+                canReload = selectedTab.url != BLANK_URL,
+                canShare = hasHttpPage,
+                canCloseTab = true,
+            ),
+            recentTabs = recentFastActionTabs,
+            selectedTabId = selectedTab.id,
+            favicons = controller.favicons,
+            tabCount = controller.activeTabs.size,
+            isLoading = selectedTab.isLoading,
+            bottomPadding = navigationBarPadding + 16.dp,
+            onAction = { action ->
+                when (action) {
+                    FastAction.Reload -> if (selectedTab.isLoading) {
+                        controller.stopLoading()
+                    } else {
+                        controller.reload()
+                    }
+                    FastAction.CloseTab -> controller.closeTabFromUser(selectedTab.id)
+                    FastAction.Search -> openAddressEditor()
+                    FastAction.NewTab -> openNewTabAndEdit()
+                    FastAction.Share -> controller.shareSelectedPage()
+                }
+            },
+            onSelectTab = { tabId ->
+                if (tabId != selectedTab.id) controller.selectTab(tabId)
+            },
+            onTabs = onTabs,
+            onMenu = {
+                fastActionMenuRequestId += 1
+                fastActionMenuPending = true
+            },
+            onTap = openAddressEditor,
+            progressPercent = selectedTab.progress,
+            loadStyle = controller.appearanceSettings.addressLoadStyle,
+            // Hides while scrolling down, as the address pill collapses, and returns on scroll up.
+            hidden = controller.isBottomBarCompact,
+        )
+    }
 
     if (
         !selectedTab.isIncognito &&

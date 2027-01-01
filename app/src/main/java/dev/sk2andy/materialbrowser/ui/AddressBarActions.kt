@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.sk2andy.materialbrowser.R
 import dev.sk2andy.materialbrowser.data.AddressBarAction
 
@@ -424,14 +425,20 @@ internal fun AddressBarTabCounterGlyph(
         contentAlignment = Alignment.Center,
     ) {
         // This fixed-size icon has 21 dp inside the stroke, even at 200% system font size.
-        val style = MaterialTheme.typography.labelMedium
+        val label = AddressBarControlRules.tabCountLabel(tabCount)
+        val style = if (label.length > 2) {
+            MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.sp)
+        } else {
+            MaterialTheme.typography.labelMedium
+        }
+        val maxFontSize = if (label.length > 2) 10.dp else 14.dp
         val density = LocalDensity.current
         Text(
-            text = AddressBarControlRules.tabCountLabel(tabCount),
+            text = label,
             modifier = Modifier.width(20.dp),
             textAlign = TextAlign.Center,
             style = style,
-            fontSize = with(density) { style.fontSize.toDp().coerceAtMost(14.dp).toSp() },
+            fontSize = with(density) { style.fontSize.toDp().coerceAtMost(maxFontSize).toSp() },
             lineHeight = with(density) { 15.dp.toSp() },
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

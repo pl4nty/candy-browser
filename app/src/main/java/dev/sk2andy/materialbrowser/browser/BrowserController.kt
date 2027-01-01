@@ -947,6 +947,8 @@ class BrowserController(
         private set
     var isCompactAddressBarAfterLoadEnabled by mutableStateOf(false)
         private set
+    var isFastActionButtonEnabled by mutableStateOf(false)
+        private set
     var isStartupAnimationEnabled by mutableStateOf(true)
         private set
     var startupAddressFocusMode by mutableStateOf(StartupAddressFocusMode.Default)
@@ -3042,6 +3044,7 @@ class BrowserController(
         isAddressBarSwipeModeEnabled = store.loadAddressBarSwipeModeEnabled()
         isHideAddressBarOnScrollEnabled = store.loadHideAddressBarOnScrollEnabled()
         isCompactAddressBarAfterLoadEnabled = store.loadCompactAddressBarAfterLoadEnabled()
+        isFastActionButtonEnabled = store.loadFastActionButtonEnabled()
         isStartupAnimationEnabled = store.loadStartupAnimationEnabled()
         startupAddressFocusMode = store.loadStartupAddressFocusMode()
         isHttpPasswordAutofillEnabled = store.loadHttpPasswordAutofillEnabled()
@@ -11440,6 +11443,12 @@ class BrowserController(
         store.saveAddressBarSwipeModeEnabled(enabled)
     }
 
+    fun updateFastActionButtonEnabled(enabled: Boolean) {
+        if (isFastActionButtonEnabled == enabled) return
+        isFastActionButtonEnabled = enabled
+        store.saveFastActionButtonEnabled(enabled)
+    }
+
     fun updateStartupAnimationEnabled(enabled: Boolean) {
         if (isStartupAnimationEnabled == enabled) return
         isStartupAnimationEnabled = enabled
@@ -14711,6 +14720,9 @@ class BrowserController(
             choices = request.choices,
             allowMultiple = request.allowMultiple,
             shareUri = request.shareUri,
+            dateTimeType = request.dateTimeType,
+            minValue = request.minValue,
+            maxValue = request.maxValue,
         )
         if (prompt == null) {
             request.response.dismiss()

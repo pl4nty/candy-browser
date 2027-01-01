@@ -28,6 +28,7 @@
   let markerName = "";
   let markerId = 0;
   let layer = null;
+  let scrollPaddingRule = null;
   let fullscreenRoot = document.fullscreenElement;
   let selectorLayer = null;
   let selectorScan = null;
@@ -114,6 +115,7 @@
   let lastHeaderTopCheck = -Infinity;
   let headerTopMarker = "";
   let backdropPriorityCandidates = [];
+  const movedTopBars = new Set();
   let backdropActivationStates = new WeakMap();
   let coverLayoutMutationStates = new WeakMap();
   let coverShellRevealGeneration = null;
@@ -438,10 +440,25 @@
     return protectedElements;
   }
 
+  function isUnprotectedStickyHeader(element, style, safeTop) {
+    const top = pixels(style.top);
+    return style.position === "sticky" && top !== null && top >= 0 &&
+      top + (pixels(style.paddingTop) || 0) < safeTop - 0.5 &&
+      !(element.firstElementChild?.getBoundingClientRect().top >= safeTop - 0.5);
+  }
+
+  function overlaysNextContent(header) {
+    const content = nextHeaderContentAnchor(header);
+    if (!content || ["fixed", "absolute"].includes(getComputedStyle(content).position)) return false;
+    const rect = content.getBoundingClientRect();
+    return rect.height > 1 && rect.top <= header.getBoundingClientRect().top + 1;
+  }
+
   function coverFlowNeedsProtection(safeTop) {
     if (!document.body || globalThis.CandyRedditSafeArea?.flowProtected() === true) return false;
     if ((pixels(getComputedStyle(document.body).paddingTop) || 0) >= safeTop - 0.5) return false;
     let element = document.body.firstElementChild;
+    let depth = 0;
     for (let inspected = 0; element && inspected < 16; inspected++) {
       const style = getComputedStyle(element);
       if (["fixed", "absolute"].includes(style.position) || !visibleNearTop(element, style, safeTop)) {
@@ -450,8 +467,15 @@
       }
       if ((pixels(style.paddingTop) || 0) >= safeTop - 0.5 ||
           ["video", "canvas", "img", "svg"].includes(element.localName)) return false;
-      if (element.firstElementChild && inspected < 8) {
+      if (isUnprotectedStickyHeader(element, style, safeTop)) {
+        // Moving a sticky header leaves its flow behind, unless a hero already sits under it.
+        if (!overlaysNextContent(element)) return true;
+        element = element.nextElementSibling;
+        continue;
+      }
+      if (element.firstElementChild && depth < 8) {
         element = element.firstElementChild;
+        depth++;
         continue;
       }
       let child = element.firstChild;
@@ -657,22 +681,44 @@
     return true;
   }
 
+  // Gecko delivers env(safe-area-inset-top) without viewport-fit=cover, where
+  // Chrome and Safari resolve it to zero. A header that already uses it would
+  // receive the inset twice, so native margins must zero env() instead.
+  function usesNativeTopInset(element, style, top) {
+    const padding = rules.get(element)?.rule.style.getPropertyValue("padding-top") ? null : pixels(style.paddingTop);
+    const candidates = [top, padding].filter((value) => value !== null && Math.abs(value - inset) <= 1);
+    if (!candidates.length) return false;
+    const native = nativeTopInset();
+    return native !== null && native >= inset - 0.5 &&
+      candidates.some((value) => Math.abs(value - native) < 0.05);
+  }
+
+  function bodyInsetOverflowsViewport(height) {
+    const root = document.documentElement;
+    const rootOverflow = getComputedStyle(root).overflowY;
+    const overflow = rootOverflow === "visible" ? getComputedStyle(document.body).overflowY : rootOverflow;
+    const ownScrollRange = root.scrollHeight - height - inset;
+    return ["hidden", "clip"].includes(overflow) ? ownScrollRange < inset : ownScrollRange <= 2;
+  }
+
   function requestNativeFallbackForClippedApp(element, style) {
     if (nativeFallbackRequested || !configuration?.active || configuration.cover ||
         !["static", "relative"].includes(style.position) ||
         !["hidden", "clip"].includes(style.overflowY)) return false;
     const rect = element.getBoundingClientRect();
     const height = globalThis.innerHeight;
-    if (Math.abs(rect.top - inset) > 2 || Math.abs(rect.height - height) > 2 ||
-        rect.width < globalThis.innerWidth - 2 || rect.bottom <= height + 1) return false;
-    // A viewport-height app cannot absorb body padding when its root clips the footer.
-    let clipped = false;
+    // Scripts can still scroll a clipped viewport by the height of the body padding.
+    const scrollY = Number(globalThis.scrollY) || 0;
+    if (Math.abs(rect.top + scrollY - inset) > 2 || Math.abs(rect.height - height) > 2 ||
+        rect.width < globalThis.innerWidth - 2 || rect.bottom + scrollY <= height + 1) return false;
+    // A viewport-height app cannot absorb body padding: the footer is clipped or the header scrolls away.
+    let clipped = bodyInsetOverflowsViewport(height);
     let parent = element.parentElement;
     for (let depth = 0; parent && parent !== document.body && depth < 4;
         depth++, parent = parent.parentElement) {
       if (!["hidden", "clip"].includes(getComputedStyle(parent).overflowY)) continue;
       const parentRect = parent.getBoundingClientRect();
-      if (Math.abs(parentRect.bottom - height) <= 2 && parentRect.bottom < rect.bottom - 1) clipped = true;
+      if (Math.abs(parentRect.bottom + scrollY - height) <= 2 && parentRect.bottom < rect.bottom - 1) clipped = true;
     }
     return parent === document.body && clipped && requestNativeTopFallback(element, style);
   }
@@ -783,16 +829,13 @@
     watchThemeColorMedia();
     const themeColor = activeThemeColor();
     if (statusBarBackdropHeaderConfirmed) {
-      publishStatusBarBackdrop(themeColor);
-      return;
-    }
-    if (!themeColor) {
-      publishStatusBarBackdrop(null);
+      publishStatusBarBackdrop(themeColor ||
+        headerThemeColor(statusBarBackdropHeader, getComputedStyle(statusBarBackdropHeader)));
       return;
     }
     const viewportWidth = Math.max(1, globalThis.innerWidth || document.documentElement.clientWidth || 0);
     const viewportHeight = Math.max(1, globalThis.innerHeight || document.documentElement.clientHeight || 0);
-    const candidates = [...backdropPriorityCandidates,
+    const candidates = [...backdropPriorityCandidates, ...movedTopBars,
       ...(globalThis.CandyRedditSafeArea?.headerCandidates?.() || []),
       ...semanticHeaderCandidates];
     const visited = new Set();
@@ -817,7 +860,7 @@
         statusBarBackdropHeader = element;
         backdropPriorityCandidates = [];
         coverLayoutMutationStates.set(element, `class:${element.getAttribute("class") || ""}`);
-        publishStatusBarBackdrop(themeColor);
+        publishStatusBarBackdrop(themeColor || headerThemeColor(element, style));
         return;
       }
     }
@@ -1084,11 +1127,13 @@
     }
   }
 
+  function isHeaderLike(element) {
+    return semanticHeaderCandidates.has(element) || element.matches(semanticHeaderSelector) ||
+      /(?:header|topbar|navbar|masthead)/i.test(`${element.localName || ""} ${element.id || ""} ${element.className || ""}`);
+  }
+
   function rememberTopCandidate(element) {
-    if (semanticHeaderCandidates.has(element) || element.matches(semanticHeaderSelector) ||
-        /(?:header|topbar|navbar|masthead)/i.test(`${element.localName || ""} ${element.id || ""} ${element.className || ""}`)) {
-      rememberHeaderTopCandidate(element);
-    }
+    if (isHeaderLike(element)) rememberHeaderTopCandidate(element);
     if (topCandidates.has(element) || topCandidates.size >= configuration.maxInitialElements) return;
     topCandidates.add(element);
     topMutationStates.set(element, `${element.getAttribute("class") || ""}\n${element.getAttribute("style") || ""}`);
@@ -1351,6 +1396,18 @@
       layer?.contains(node) || selectorLayer?.contains(node) || selectorBuild?.staging?.contains(node);
   }
 
+  function nativeTopInset() {
+    if (!coverEnvProbe?.isConnected) {
+      if (!document.body) return null;
+      coverEnvProbe = document.createElement("div");
+      coverEnvProbe.style.setProperty("position", "fixed");
+      coverEnvProbe.style.setProperty("visibility", "hidden");
+      coverEnvProbe.style.setProperty("padding-top", "env(safe-area-inset-top, 0px)");
+      document.body.appendChild(coverEnvProbe);
+    }
+    return pixels(getComputedStyle(coverEnvProbe).paddingTop);
+  }
+
   function watchCoverNativeInset() {
     const generation = ++coverEnvWatchGeneration;
     if (!configuration?.cover) {
@@ -1363,13 +1420,7 @@
       return;
     }
     if (!document.body || !globalThis.requestAnimationFrame) return;
-    if (!coverEnvProbe?.isConnected) {
-      coverEnvProbe = document.createElement("div");
-      coverEnvProbe.style.setProperty("position", "fixed");
-      coverEnvProbe.style.setProperty("visibility", "hidden");
-      coverEnvProbe.style.setProperty("padding-top", "env(safe-area-inset-top, 0px)");
-      document.body.appendChild(coverEnvProbe);
-    }
+    nativeTopInset();
     const deadline = performance.now() + 3000;
     let lastNativeInset = null;
     let frames = 0;
@@ -2081,6 +2132,14 @@
     return element?.parentElement || element?.getRootNode?.().host || null;
   }
 
+  function rememberMovedTopBar(element, top) {
+    if (top > 0.5 || movedTopBars.has(element) ||
+        (!isHeaderLike(element) && !element.querySelector?.(semanticSelector))) return;
+    movedTopBars.add(element);
+    if (movedTopBars.size > maxBackdropPriorityCandidates) movedTopBars.delete(movedTopBars.values().next().value);
+    if (!statusBarBackdropHeaderConfirmed) statusBarBackdropPending = true;
+  }
+
   function rememberBackdropHeaderCandidate(candidate) {
     backdropPriorityCandidates = backdropPriorityCandidates.filter((element) => element !== candidate);
     backdropPriorityCandidates.push(candidate);
@@ -2304,16 +2363,24 @@
       return;
     }
     if (configuration.cover) {
+      // Our own body padding also moves the child of an in-flow header.
+      const bodyInset = style.position === "sticky" ?
+        pixels(rules.get(document.body)?.rule.style.getPropertyValue("padding-top")) || 0 : 0;
       if (top >= inset - 0.5 || top + (pixels(style.paddingTop) || 0) >= inset - 0.5 ||
-          (refreshTop ? style.authorChildTop : element.firstElementChild?.getBoundingClientRect().top) >= inset - 0.5) {
+          (refreshTop ? style.authorChildTop : element.firstElementChild?.getBoundingClientRect().top - bodyInset) >= inset - 0.5) {
         if (refreshTop) releaseElementTop(element);
         return;
       }
+    } else if (usesNativeTopInset(element, style, top)) {
+      if (refreshTop) releaseElementTop(element);
+      if (!nativeFallbackRequested) requestNativeTopFallback(element, style);
+      return;
     }
     if (style.position === "fixed" && isDialog(element) && isViewportFixedOverlay(element, style, top, bottom)) {
       applyRule(element, "max-height", "calc(100% - var(--candy-safe-area-inset-top))");
     }
     applyRule(element, "top", `${top + (style.headerInset ?? inset)}px`, refreshTop);
+    rememberMovedTopBar(element, top);
     // Keep an animated header's rule through selector publication so its author
     // position can still be measured without starting a reverse transition.
     if (animatedElements.has(element) && headerTopCandidates.has(element)) excludeHeaderSelector(element);
@@ -2360,6 +2427,9 @@
   function verifyBodyProtection() {
     if (!configuration?.active || configuration.cover || document.hidden || !document.body || protectedBody !== document.body ||
         typeof globalThis.CandyContentTopInset?.protectBodyWithUserCss !== "function") return;
+    for (const child of Array.prototype.slice.call(document.body.children, 0, 64)) {
+      if (requestNativeFallbackForClippedApp(child, getComputedStyle(child))) return;
+    }
     const entry = rules.get(document.body);
     if (!entry || document.body.getAttribute(entry.attribute) !== entry.id) return;
     const expected = pixels(entry.rule.style.getPropertyValue("padding-top"));
@@ -2406,24 +2476,37 @@
     if (!configuration?.active || configuration.cover || !document.body ||
         typeof globalThis.CandyContentTopInset?.protectBodyWithUserCss !== "function" ||
         typeof globalThis.ResizeObserver !== "function") return;
-    const body = document.body;
-    const queueResizeCheck = () => {
-      if (bodyProtectionResizeTimer || body !== document.body || !configuration?.active || document.hidden) return;
-      const now = performance.now();
-      const delay = Math.max(100, lastBodyProtectionResizeCheck + 500 - now,
-        lastBodyProtectionScroll + 300 - now);
-      bodyProtectionResizeTimer = setTimeout(() => {
-        bodyProtectionResizeTimer = 0;
-        if (body !== document.body || !configuration?.active || document.hidden) return;
-        if (performance.now() < lastBodyProtectionScroll + 300) { queueResizeCheck(); return; }
-        lastBodyProtectionResizeCheck = performance.now();
-        verifyBodyProtection();
-      }, delay);
-    };
     bodyProtectionResizeObserver = new ResizeObserver(() => {
-      queueResizeCheck();
+      queueBodyProtectionCheck();
     });
-    bodyProtectionResizeObserver.observe(body, { box: "border-box" });
+    bodyProtectionResizeObserver.observe(document.body, { box: "border-box" });
+  }
+
+  function queueBodyProtectionCheck() {
+    const body = document.body;
+    if (bodyProtectionResizeTimer || body !== protectedBody || !configuration?.active || document.hidden) return;
+    const now = performance.now();
+    const delay = Math.max(100, lastBodyProtectionResizeCheck + 500 - now,
+      lastBodyProtectionScroll + 300 - now);
+    bodyProtectionResizeTimer = setTimeout(() => {
+      bodyProtectionResizeTimer = 0;
+      if (body !== document.body || !configuration?.active || document.hidden) return;
+      if (performance.now() < lastBodyProtectionScroll + 300) { queueBodyProtectionCheck(); return; }
+      lastBodyProtectionResizeCheck = performance.now();
+      verifyBodyProtection();
+    }, delay);
+  }
+
+  function protectScrollPadding() {
+    if (!layer?.sheet || scrollPaddingRule?.style.getPropertyValue("scroll-padding-top")) return;
+    const padding = pixels(getComputedStyle(document.documentElement).scrollPaddingTop);
+    if (padding === null || padding <= 0) return;
+    if (!scrollPaddingRule) {
+      const index = layer.sheet.insertRule(":root {}", layer.sheet.cssRules.length);
+      scrollPaddingRule = layer.sheet.cssRules[index];
+    }
+    // Not important, so more specific author states such as :has(input:focus) still win.
+    scrollPaddingRule.style.setProperty("scroll-padding-top", `${padding + inset}px`);
   }
 
   function protectBody() {
@@ -2445,12 +2528,15 @@
       // in this same task, so later parser CSS is preserved without a paint gap.
       globalThis.CandyContentTopInset?.clearBodyUserCss?.();
       rules.get(document.body)?.rule.style.removeProperty("padding-top");
+      scrollPaddingRule?.style.removeProperty("scroll-padding-top");
       refreshBodyAtReady = false;
     }
     const style = getComputedStyle(document.body);
     const padding = pixels(style.paddingTop);
-    if (padding !== null && (!configuration.cover || coverFlowNeedsProtection(inset) === true)) {
+    if (padding !== null && (!configuration.cover ||
+        withAuthorTopStyles(() => coverFlowNeedsProtection(inset)) === true)) {
       applyRule(document.body, "padding-top", `${flowProtected ? padding : Math.max(padding, inset)}px`);
+      if (!flowProtected && padding < inset) protectScrollPadding();
     }
     redditFlowProtected = flowProtected;
     classify(document.body, style);
@@ -2458,8 +2544,8 @@
     if (bodyChanged) { watchBodyProtection(); watchBodyProtectionSize(); }
     else verifyBodyProtection();
     if (document.readyState === "loading") refreshBodyAtReady = true;
-    // Cover flow can start with an SVG logo and need no body padding. Its
-    // sticky header still needs protection before the parser's first paint.
+    // A sticky header needs protection before the parser's first paint,
+    // whether or not its flow needs body padding.
     if (configuration.cover && document.readyState === "loading") seedSemanticHeaders(true);
     seedInitialDom();
   }
@@ -2650,6 +2736,7 @@
       if (!element.isConnected) forgetSideDrawer(element);
     }
     backdropPriorityCandidates = backdropPriorityCandidates.filter((element) => element.isConnected);
+    for (const element of movedTopBars) if (!element.isConnected) movedTopBars.delete(element);
     viewportOverlayCandidates = viewportOverlayCandidates.filter((element) => element.isConnected);
     for (const header of topBannerHeaders) {
       if (header.isConnected) continue;
@@ -2890,6 +2977,10 @@
       bodyPending = true;
       protectBody(); // One bounded body operation before the next paint, not a subtree scan.
     }
+    // Scripts often lock page scrolling after load, outside any interaction window.
+    if (bodyProtectionResizeObserver && records.some((record) => record.type === "attributes" &&
+        [document.documentElement, document.body].includes(record.target) &&
+        ["class", "style"].includes(record.attributeName))) queueBodyProtectionCheck();
     if (globalThis.CandyRedditSafeArea) {
       let remaining = 16;
       for (let index = 0; index < Math.min(records.length, 64) && remaining > 0; index++) {
@@ -3089,6 +3180,7 @@
       coverLayoutMutationStates = new WeakMap();
       backdropActivationStates = new WeakMap();
       backdropPriorityCandidates = [];
+      movedTopBars.clear();
       routeCoverSettlingUntil = routeChanged && cover ? performance.now() + 2000 : 0;
       routeCoverRechecks = 0;
     }
@@ -3131,6 +3223,7 @@
     const transitions = snapshotInsetTransitions();
     layer?.remove();
     layer = null;
+    scrollPaddingRule = null;
     selectorLayer?.remove();
     selectorLayer = null;
     for (const args of transitions) finishInsetTransitions(...args);

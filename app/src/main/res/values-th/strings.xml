@@ -234,6 +234,7 @@
     <string name="action_cancel">ยกเลิก</string>
     <string name="web_prompt_title">ข้อความจากเว็บไซต์</string>
     <string name="web_prompt_ok">โอเค</string>
+    <string name="web_prompt_clear">ล้าง</string>
     <string name="web_prompt_leave_title">ออกจากหน้านี้หรือไม่?</string>
     <string name="web_prompt_leave_message">การเปลี่ยนแปลงที่คุณทําอาจจะไม่ถูกบันทึก</string>
     <string name="web_prompt_leave">ออก</string>
@@ -605,6 +606,9 @@
     <string name="settings_address_bar_docking_title">ย้ายตัวเลขที่จอดอยู่</string>
     <string name="settings_address_bar_swipe_mode_title">สลับแถบที่อยู่ด้วยการปัด</string>
     <string name="settings_address_bar_swipe_mode_summary">ปัดลงบนหน้าเว็บเพื่อขยายแถบที่อยู่ และปัดขึ้นเพื่อย่อ แม้ว่าหน้าเว็บจะเลื่อนไม่ได้ เมื่อปิด แถบที่อยู่จะเปลี่ยนตามการเลื่อนหน้าเว็บ</string>
+    <string name="settings_fast_action_button_title">ปุ่มการทำงานด่วน</string>
+    <string name="settings_fast_action_button_summary">ซ่อนแถบที่อยู่ แตะปุ่มเพื่อแก้ไขที่อยู่ หรือกดค้างแล้วเลื่อนเพื่อใช้การทำงาน แท็บล่าสุด และเมนู</string>
+    <string name="cd_fast_action_button">การทำงานด่วน</string>
     <string name="settings_address_bar_docking_subtitle">ดึงยาที่จอดไว้ และปล่อยให้มันขึ้นสูงใด ๆ เพื่อจับมันไปยังขอบหน้าจอที่ใกล้ที่สุด ปิดเพื่อให้บาร์ที่อยู่อยู่ตรงกลาง</string>
     <string name="settings_tab_dismiss_resistance">ความต้านทานการปลด Tab</string>
     <string name="settings_tab_dismiss_resistance_summary">ระยะความต้านทาน: %1$d%% ของระยะปิด</string>
