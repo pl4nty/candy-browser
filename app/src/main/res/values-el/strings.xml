@@ -236,6 +236,7 @@
     <string name="action_cancel">Ακύρωση</string>
     <string name="web_prompt_title">Μήνυμα ιστοσελίδας</string>
     <string name="web_prompt_ok">Εντάξει.</string>
+    <string name="web_prompt_clear">Καθαρισμός</string>
     <string name="web_prompt_leave_title">Να αφήσω αυτή τη σελίδα;</string>
     <string name="web_prompt_leave_message">Οι αλλαγές που κάνατε μπορεί να μην σωθούν.</string>
     <string name="web_prompt_leave">Φύγετε!</string>

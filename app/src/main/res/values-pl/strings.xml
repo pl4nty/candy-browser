@@ -237,6 +237,7 @@
     <string name="action_cancel">Anuluj</string>
     <string name="web_prompt_title">Komunikat witryny</string>
     <string name="web_prompt_ok">OK</string>
+    <string name="web_prompt_clear">Wyczyść</string>
     <string name="web_prompt_leave_title">Opuścić tę stronę?</string>
     <string name="web_prompt_leave_message">Wprowadzone zmiany mogą nie zostać zapisane.</string>
     <string name="web_prompt_leave">Opuść</string>

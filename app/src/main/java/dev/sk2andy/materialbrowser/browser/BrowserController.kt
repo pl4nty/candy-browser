@@ -14711,6 +14711,9 @@ class BrowserController(
             choices = request.choices,
             allowMultiple = request.allowMultiple,
             shareUri = request.shareUri,
+            dateTimeType = request.dateTimeType,
+            minValue = request.minValue,
+            maxValue = request.maxValue,
         )
         if (prompt == null) {
             request.response.dismiss()

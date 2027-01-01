@@ -234,6 +234,7 @@
     <string name="action_cancel">キャンセル</string>
     <string name="web_prompt_title">ウェブサイトからのメッセージ</string>
     <string name="web_prompt_ok">わかった</string>
+    <string name="web_prompt_clear">消去</string>
     <string name="web_prompt_leave_title">このページから移動しますか？</string>
     <string name="web_prompt_leave_message">作成した変更は保存されない可能性があります.</string>
     <string name="web_prompt_leave">移動する</string>

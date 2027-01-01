@@ -438,7 +438,10 @@ Omit `--settle` for a five-second smoke check.
   provider, account and privacy-policy prompts use the engine-neutral credential host and reject
   private, inactive, cross-origin or stale requests. Address/card autocomplete, HTML automatic
   popups and client certificates remain fail closed. Choice, color, date/time and folder
-  prompts use Candy's identity-bound prompt surface. Prompt content scrolls within the available
+  prompts use Candy's identity-bound prompt surface. Date, month, week, time and datetime-local
+  prompts carry Gecko's input type and min/max into `BrowserDateTimePromptRules` and open Material 3
+  date/time pickers that return HTML-normalized values; Clear confirms an empty value. Only an
+  unknown Gecko date/time type falls back to the text field. Prompt content scrolls within the available
   dialog height in portrait and landscape, keeping confirmation/cancel actions outside the scroll
   area. Choice sanitization accepts up to 1,000 options so complete country lists stay selectable.
   Web Share requires explicit Candy confirmation

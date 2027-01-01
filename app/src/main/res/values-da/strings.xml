@@ -236,6 +236,7 @@
     <string name="action_cancel">Annullér</string>
     <string name="web_prompt_title">Besked om websted</string>
     <string name="web_prompt_ok">Okay.</string>
+    <string name="web_prompt_clear">Ryd</string>
     <string name="web_prompt_leave_title">- Lade den her side ligge?</string>
     <string name="web_prompt_leave_message">Ændringer du har foretaget kan ikke gemmes.</string>
     <string name="web_prompt_leave">Forlad</string>

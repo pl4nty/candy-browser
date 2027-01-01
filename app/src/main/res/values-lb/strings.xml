@@ -236,6 +236,7 @@
     <string name="action_cancel">Ofbriechen</string>
     <string name="web_prompt_title">Websäit Message</string>
     <string name="web_prompt_ok">OK</string>
+    <string name="web_prompt_clear">Läschen</string>
     <string name="web_prompt_leave_title">Dës Säit verloossen?</string>
     <string name="web_prompt_leave_message">Ännerungen, déi Dir gemaach hutt, kënnen net gespäichert ginn.</string>
     <string name="web_prompt_leave">Gitt fort</string>

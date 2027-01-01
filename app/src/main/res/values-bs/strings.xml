@@ -237,6 +237,7 @@
     <string name="action_cancel">Odustani</string>
     <string name="web_prompt_title">Poruka sa web stranice</string>
     <string name="web_prompt_ok">U redu.</string>
+    <string name="web_prompt_clear">Obriši</string>
     <string name="web_prompt_leave_title">Ostaviti ovu stranicu?</string>
     <string name="web_prompt_leave_message">Promjene koje ste napravili možda neće biti sačuvane.</string>
     <string name="web_prompt_leave">Odlazi.</string>

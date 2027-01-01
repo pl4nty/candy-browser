@@ -236,6 +236,7 @@
     <string name="action_cancel">Avbryt</string>
     <string name="web_prompt_title">Meddelande om webbplats</string>
     <string name="web_prompt_ok">Okej.</string>
+    <string name="web_prompt_clear">Rensa</string>
     <string name="web_prompt_leave_title">Lämna den här sidan?</string>
     <string name="web_prompt_leave_message">Ändringar du har gjort kan inte sparas.</string>
     <string name="web_prompt_leave">Lämna</string>

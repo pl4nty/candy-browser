@@ -240,6 +240,7 @@
     <string name="action_cancel">Отмена</string>
     <string name="web_prompt_title">Сообщение сайта</string>
     <string name="web_prompt_ok">ОК</string>
+    <string name="web_prompt_clear">Очистить</string>
     <string name="web_prompt_leave_title">Покинуть эту страницу?</string>
     <string name="web_prompt_leave_message">Внесённые изменения могут не сохраниться.</string>
     <string name="web_prompt_leave">Покинуть</string>
