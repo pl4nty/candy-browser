@@ -31,18 +31,17 @@ class GeckoReaderViewInstrumentedTest {
         val background = context.assets.open("candy_privacy/background.js")
             .bufferedReader()
             .use { reader -> reader.readText() }
-        val content = context.assets.open("candy_privacy/content.js")
+        val extraction = context.assets.open("candy_privacy/reader_extraction.js")
             .bufferedReader()
             .use { reader -> reader.readText() }
 
-        assertTrue(background.contains("{ frameId: 0 }"))
+        assertTrue(background.contains("frameId: 0, runAt"))
         assertTrue(background.contains("policy.revision !== message.revision"))
         assertTrue(background.contains("Number.isSafeInteger(message.requestId)"))
-        assertTrue(content.contains("self === top && message.type === \"reader-extract\""))
-        assertTrue(content.contains("content, 500"))
-        assertTrue(content.contains("content, 200"))
-        assertTrue(content.contains("textContent, 300"))
-        assertTrue(content.contains("slice(0, 2048)"))
+        assertTrue(extraction.contains("content, 500"))
+        assertTrue(extraction.contains("content, 200"))
+        assertTrue(extraction.contains("textContent, 300"))
+        assertTrue(extraction.contains("slice(0, 2048)"))
     }
 
     @Test

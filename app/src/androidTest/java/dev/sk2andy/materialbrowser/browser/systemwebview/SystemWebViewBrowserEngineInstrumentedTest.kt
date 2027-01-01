@@ -625,7 +625,7 @@ class SystemWebViewBrowserEngineInstrumentedTest {
         val result = AtomicReference<String?>()
         val completed = CountDownLatch(1)
         composeRule.runOnIdle {
-            webView.evaluateJavascript(ReaderExtractionScript.javascript) { value ->
+            webView.evaluateJavascript(ReaderExtractionScript.javascript(webView.context)) { value ->
                 result.set(value)
                 completed.countDown()
             }
