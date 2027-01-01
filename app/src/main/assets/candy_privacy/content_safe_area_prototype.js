@@ -693,22 +693,32 @@
       candidates.some((value) => Math.abs(value - native) < 0.05);
   }
 
+  function bodyInsetOverflowsViewport(height) {
+    const root = document.documentElement;
+    const rootOverflow = getComputedStyle(root).overflowY;
+    const overflow = rootOverflow === "visible" ? getComputedStyle(document.body).overflowY : rootOverflow;
+    const ownScrollRange = root.scrollHeight - height - inset;
+    return ["hidden", "clip"].includes(overflow) ? ownScrollRange < inset : ownScrollRange <= 2;
+  }
+
   function requestNativeFallbackForClippedApp(element, style) {
     if (nativeFallbackRequested || !configuration?.active || configuration.cover ||
         !["static", "relative"].includes(style.position) ||
         !["hidden", "clip"].includes(style.overflowY)) return false;
     const rect = element.getBoundingClientRect();
     const height = globalThis.innerHeight;
-    if (Math.abs(rect.top - inset) > 2 || Math.abs(rect.height - height) > 2 ||
-        rect.width < globalThis.innerWidth - 2 || rect.bottom <= height + 1) return false;
-    // A viewport-height app cannot absorb body padding when its root clips the footer.
-    let clipped = false;
+    // Scripts can still scroll a clipped viewport by the height of the body padding.
+    const scrollY = Number(globalThis.scrollY) || 0;
+    if (Math.abs(rect.top + scrollY - inset) > 2 || Math.abs(rect.height - height) > 2 ||
+        rect.width < globalThis.innerWidth - 2 || rect.bottom + scrollY <= height + 1) return false;
+    // A viewport-height app cannot absorb body padding: the footer is clipped or the header scrolls away.
+    let clipped = bodyInsetOverflowsViewport(height);
     let parent = element.parentElement;
     for (let depth = 0; parent && parent !== document.body && depth < 4;
         depth++, parent = parent.parentElement) {
       if (!["hidden", "clip"].includes(getComputedStyle(parent).overflowY)) continue;
       const parentRect = parent.getBoundingClientRect();
-      if (Math.abs(parentRect.bottom - height) <= 2 && parentRect.bottom < rect.bottom - 1) clipped = true;
+      if (Math.abs(parentRect.bottom + scrollY - height) <= 2 && parentRect.bottom < rect.bottom - 1) clipped = true;
     }
     return parent === document.body && clipped && requestNativeTopFallback(element, style);
   }
@@ -2417,6 +2427,9 @@
   function verifyBodyProtection() {
     if (!configuration?.active || configuration.cover || document.hidden || !document.body || protectedBody !== document.body ||
         typeof globalThis.CandyContentTopInset?.protectBodyWithUserCss !== "function") return;
+    for (const child of Array.prototype.slice.call(document.body.children, 0, 64)) {
+      if (requestNativeFallbackForClippedApp(child, getComputedStyle(child))) return;
+    }
     const entry = rules.get(document.body);
     if (!entry || document.body.getAttribute(entry.attribute) !== entry.id) return;
     const expected = pixels(entry.rule.style.getPropertyValue("padding-top"));
@@ -2463,24 +2476,25 @@
     if (!configuration?.active || configuration.cover || !document.body ||
         typeof globalThis.CandyContentTopInset?.protectBodyWithUserCss !== "function" ||
         typeof globalThis.ResizeObserver !== "function") return;
-    const body = document.body;
-    const queueResizeCheck = () => {
-      if (bodyProtectionResizeTimer || body !== document.body || !configuration?.active || document.hidden) return;
-      const now = performance.now();
-      const delay = Math.max(100, lastBodyProtectionResizeCheck + 500 - now,
-        lastBodyProtectionScroll + 300 - now);
-      bodyProtectionResizeTimer = setTimeout(() => {
-        bodyProtectionResizeTimer = 0;
-        if (body !== document.body || !configuration?.active || document.hidden) return;
-        if (performance.now() < lastBodyProtectionScroll + 300) { queueResizeCheck(); return; }
-        lastBodyProtectionResizeCheck = performance.now();
-        verifyBodyProtection();
-      }, delay);
-    };
     bodyProtectionResizeObserver = new ResizeObserver(() => {
-      queueResizeCheck();
+      queueBodyProtectionCheck();
     });
-    bodyProtectionResizeObserver.observe(body, { box: "border-box" });
+    bodyProtectionResizeObserver.observe(document.body, { box: "border-box" });
+  }
+
+  function queueBodyProtectionCheck() {
+    const body = document.body;
+    if (bodyProtectionResizeTimer || body !== protectedBody || !configuration?.active || document.hidden) return;
+    const now = performance.now();
+    const delay = Math.max(100, lastBodyProtectionResizeCheck + 500 - now,
+      lastBodyProtectionScroll + 300 - now);
+    bodyProtectionResizeTimer = setTimeout(() => {
+      bodyProtectionResizeTimer = 0;
+      if (body !== document.body || !configuration?.active || document.hidden) return;
+      if (performance.now() < lastBodyProtectionScroll + 300) { queueBodyProtectionCheck(); return; }
+      lastBodyProtectionResizeCheck = performance.now();
+      verifyBodyProtection();
+    }, delay);
   }
 
   function protectScrollPadding() {
@@ -2963,6 +2977,10 @@
       bodyPending = true;
       protectBody(); // One bounded body operation before the next paint, not a subtree scan.
     }
+    // Scripts often lock page scrolling after load, outside any interaction window.
+    if (bodyProtectionResizeObserver && records.some((record) => record.type === "attributes" &&
+        [document.documentElement, document.body].includes(record.target) &&
+        ["class", "style"].includes(record.attributeName))) queueBodyProtectionCheck();
     if (globalThis.CandyRedditSafeArea) {
       let remaining = 16;
       for (let index = 0; index < Math.min(records.length, 64) && remaining > 0; index++) {

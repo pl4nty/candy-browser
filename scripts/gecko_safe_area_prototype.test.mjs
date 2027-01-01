@@ -2412,6 +2412,53 @@ test('viewport-height content without a clipping parent retains CSS body protect
   assert.deepEqual(f.fallbacks, []);
 });
 
+function clippedAppFixture({ scrollHeight = 832, lock = 'root' } = {}) {
+  const f = fixture({ themeColor: '#123456', userCssBridge: true });
+  const app = f.element('relative', 'auto');
+  app.computed.overflowY = 'hidden';
+  Object.defineProperty(app, 'rect', { get() {
+    const top = Number.parseFloat(f.computed(f.body).paddingTop) - f.context.scrollY;
+    return { top, left: 0, width: 800, height: 800, right: 800, bottom: top + 800 };
+  } });
+  const root = f.context.document.documentElement;
+  root.computed.overflowY = f.body.computed.overflowY = 'visible';
+  root.scrollHeight = scrollHeight;
+  if (lock) (lock === 'root' ? root : f.body).computed.overflowY = 'hidden';
+  return { f, root };
+}
+
+test('body inset on a viewport-height app requests native top protection', () => {
+  for (const lock of ['root', 'body', null]) {
+    const { f } = clippedAppFixture({ lock });
+    f.start();
+    assert.deepEqual(f.fallbacks, [[1, 1, '#123456', true]], `${lock} overflow is hidden`);
+  }
+});
+
+test('an app that locks scrolling after the page scrolled by the body inset requests native top protection', () => {
+  const { f, root } = clippedAppFixture({ lock: null, scrollHeight: 4000 });
+  f.start();
+  f.scrollTo(32);
+  f.advance(5000);
+  f.flush();
+  assert.deepEqual(f.fallbacks, []);
+
+  root.scrollHeight = 832;
+  root.computed.overflowY = 'hidden';
+  f.mutate(root, 'class');
+  f.flush();
+  assert.deepEqual(f.fallbacks, [[1, 1, '#123456', true]]);
+});
+
+test('a long page with a viewport-height first section retains CSS body protection', () => {
+  for (const lock of ['root', null]) {
+    const { f } = clippedAppFixture({ lock, scrollHeight: 4000 });
+    f.start();
+    assert.deepEqual(f.fallbacks, []);
+    assert.equal(f.computed(f.body).paddingTop, '32px');
+  }
+});
+
 test('fixed semantic headers with a top transition retain CSS protection', () => {
   const animated = fixture({ themeColor: '#123abc' });
   const header = animated.element('fixed', '0px', 'header');
