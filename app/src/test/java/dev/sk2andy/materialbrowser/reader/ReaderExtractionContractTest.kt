@@ -1,5 +1,6 @@
 package dev.sk2andy.materialbrowser.reader
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -82,12 +83,12 @@ class ReaderExtractionContractTest {
     }
 
     @Test
-    fun `extraction script clones page and returns plain json without html execution`() {
-        val script = ReaderExtractionScript.javascript
+    fun `extraction script clones page and returns plain data without html execution`() {
+        val script = File("src/main/assets/candy_privacy/reader_extraction.js").readText()
 
         assertTrue(script.contains("cloneNode(true)"))
         assertTrue(script.contains("script,style,noscript"))
-        assertTrue(script.contains("JSON.stringify"))
+        assertTrue(script.contains("about:blank"))
         assertTrue(script.contains("totalChars >= 500000"))
         assertTrue(script.contains("500 - totalLinks"))
         assertTrue(script.contains("hasVisibleContent"))

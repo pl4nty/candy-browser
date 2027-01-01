@@ -1049,7 +1049,7 @@ private class SystemWebViewBrowserEngineSession(
 
     override fun extractPageForReader(onComplete: (String?) -> Unit) {
         if (closed) onComplete(null)
-        else webView.evaluateJavascript(ReaderExtractionScript.javascript) { encoded ->
+        else webView.evaluateJavascript(ReaderExtractionScript.javascript(webView.context)) { encoded ->
             // The engine port returns JSON text; WebView wraps JavaScript strings once more.
             val json = encoded?.takeIf { it.length <= 4_000_000 }?.let {
                 runCatching { org.json.JSONTokener(it).nextValue() as? String }.getOrNull()

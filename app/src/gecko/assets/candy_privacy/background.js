@@ -1102,8 +1102,10 @@ function extractReader(message) {
     postReaderResult(message, null);
     return;
   }
-  browser.tabs.sendMessage(tabEntry[0], { type: "reader-extract" }, { frameId: 0 }).then(
-    (payload) => postReaderResult(message, payload || null),
+  const inject = (file) =>
+    browser.tabs.executeScript(tabEntry[0], { file, frameId: 0, runAt: "document_start" });
+  inject("defuddle.js").then(() => inject("reader_extraction.js")).then(
+    ([payload]) => postReaderResult(message, payload || null),
     () => postReaderResult(message, null),
   );
 }

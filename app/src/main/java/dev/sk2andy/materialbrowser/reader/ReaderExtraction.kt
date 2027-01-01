@@ -1,103 +1,22 @@
 package dev.sk2andy.materialbrowser.reader
 
+import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
 object ReaderExtractionScript {
-    val javascript: String = """
-        (() => {
-          const pageRoot = document.body;
-          const visibleText = (pageRoot?.innerText || '')
-            .replace(/[\u0000-\u001f\u007f]+/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim()
-            .slice(0, 2000);
-          const hasVisibleContent = (() => {
-            if (!pageRoot) return false;
-            if (visibleText) return true;
-            return Array.from(
-              pageRoot.querySelectorAll('img,svg,canvas,video,iframe,object,embed')
-            ).some(node => {
-              if (node.id === 'gt-nvframe' || node.closest('#gt-nvframe,[hidden],[aria-hidden="true"]')) return false;
-              const style = getComputedStyle(node);
-              if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0' || style.contentVisibility === 'hidden') return false;
-              const rect = node.getBoundingClientRect();
-              return rect.width >= 32 && rect.height >= 32 && rect.width * rect.height >= 4096;
-            });
-          })();
-          const source = document.querySelector('article') || document.querySelector('main') || document.body;
-          if (!source) {
-            return JSON.stringify({error: 'missing-root', hasVisibleContent, visibleText});
-          }
-          const isHidden = node => {
-            const style = getComputedStyle(node);
-            return node.matches('[hidden],[aria-hidden="true"]') || style.display === 'none' ||
-              style.visibility === 'hidden' || style.visibility === 'collapse' ||
-              style.opacity === '0' || style.contentVisibility === 'hidden';
-          };
-          const root = source.cloneNode(true);
-          const originals = [source, ...source.querySelectorAll('*')];
-          const copies = [root, ...root.querySelectorAll('*')];
-          originals.forEach((node, index) => {
-            if (!isHidden(node)) return;
-            copies[index].replaceChildren();
-            copies[index].remove();
-          });
-          for (let ancestor = source.parentElement; ancestor; ancestor = ancestor.parentElement) {
-            if (isHidden(ancestor)) {
-              root.replaceChildren();
-              break;
-            }
-          }
-          root.querySelectorAll('script,style,noscript,template,iframe,object,embed,canvas,svg,form,input,button,nav,aside,footer,video,audio').forEach(node => node.remove());
-          const clean = value => (value || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
-          const blocks = [];
-          let totalChars = 0;
-          let totalLinks = 0;
-          const appendBlock = ({node, text: rawText, anchors}) => {
-            if (blocks.length >= 600 || totalChars >= 500000) return;
-            const text = clean(rawText).slice(0, Math.min(12000, 500000 - totalChars));
-            if (!text || text.length < 2) return;
-            const tag = node.tagName.toLowerCase();
-            const kind = tag.startsWith('h') ? 'heading' : tag === 'blockquote' ? 'quote' : tag === 'li' ? 'listitem' : 'paragraph';
-            const links = Array.from(anchors).slice(0, Math.min(40, 500 - totalLinks)).map(anchor => ({
-              label: clean(anchor.innerText || anchor.textContent),
-              url: anchor.href
-            }));
-            blocks.push({kind, level: kind === 'heading' ? Number(tag.substring(1)) : 0, text, links});
-            totalChars += text.length;
-            totalLinks += links.length;
-          };
-          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-          let textNode;
-          let run;
-          while ((textNode = walker.nextNode())) {
-            if (textNode.nodeType === 1 && textNode.tagName !== 'BR') continue;
-            const node = textNode.parentElement.closest('h1,h2,h3,h4,h5,h6,p,blockquote,li');
-            if (!node) continue;
-            if (run?.node !== node) {
-              if (run) appendBlock(run);
-              if (blocks.length >= 600 || totalChars >= 500000) {
-                run = null;
-                break;
-              }
-              run = {node, text: '', anchors: new Set()};
-            }
-            run.text += textNode.nodeType === 3 ? textNode.textContent : ' ';
-            const anchor = textNode.parentElement.closest('a[href]');
-            if (anchor) run.anchors.add(anchor);
-          }
-          if (run) appendBlock(run);
-          return JSON.stringify({
-            title: clean(document.querySelector('meta[property="og:title"]')?.content) || clean(document.title),
-            siteName: clean(document.querySelector('meta[property="og:site_name"]')?.content) || clean(location.hostname),
-            sourceUrl: location.href,
-            hasVisibleContent,
-            visibleText,
-            blocks
-          });
-        })()
-    """.trimIndent()
+    fun javascript(context: Context): String {
+        fun asset(name: String) = context.assets.open("candy_privacy/$name")
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        return buildString {
+            appendLine("(() => {")
+            appendLine("const module = { exports: {} }, exports = module.exports;")
+            appendLine(asset("defuddle.js"))
+            appendLine("const Defuddle = module.exports;")
+            appendLine("return JSON.stringify(${asset("reader_extraction.js")});")
+            appendLine("})()")
+        }
+    }
 }
 
 object ReaderExtractionParser {

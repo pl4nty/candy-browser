@@ -4,7 +4,7 @@
 
 | Stage | Source | Boundary |
 | --- | --- | --- |
-| DOM selection | `ReaderExtractionScript` / Candy's internal Gecko content script | Clone `article`, `main`, or body; filter hidden elements using original computed styles, remove active/non-article elements, and emit nested text once in reading order |
+| DOM selection | `candy_privacy/reader_extraction.js` with Defuddle | Clone the document, filter hidden elements using original computed styles, let Defuddle select the article, and emit nested text once in reading order |
 | Engine result decode | `ReaderExtractionParser` | Decode WebView-quoted or Gecko raw JSON; bound size and shape; map malformed results to typed failure |
 | Sanitization | `ReaderExtractionContract` | Accept only HTTP(S) source/links; normalize text; cap blocks, chars and links |
 | Session | `ReaderStudioSessionRules` | Bind extraction to selected tab and request ID; reject stale results |
@@ -26,6 +26,13 @@
 | `UnsupportedPage` | Keep browser page and report unsupported source |
 | `EmptyArticle` | Report that readable content was not found |
 | `InvalidResponse` | Ignore malformed/stale engine payload and report failure |
+
+Both engines run the same script. `ReaderExtractionScript` wraps it for System WebView; the Candy
+Privacy extension injects it into a Gecko page only on request.
+
+Defuddle 0.19.13 is bundled unmodified as `candy_privacy/defuddle.js`. Candy passes a neutral URL so that
+its site-specific extractors stay off. Pages that enforce Trusted Types block Defuddle in System
+WebView; there the script falls back to `article`, `main`, or body without active/non-article elements.
 
 Keep DOM extraction conservative. Add parser/contract cases before expanding supported markup.
 
