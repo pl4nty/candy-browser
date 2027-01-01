@@ -114,6 +114,7 @@
   let lastHeaderTopCheck = -Infinity;
   let headerTopMarker = "";
   let backdropPriorityCandidates = [];
+  const movedTopBars = new Set();
   let backdropActivationStates = new WeakMap();
   let coverLayoutMutationStates = new WeakMap();
   let coverShellRevealGeneration = null;
@@ -795,16 +796,13 @@
     watchThemeColorMedia();
     const themeColor = activeThemeColor();
     if (statusBarBackdropHeaderConfirmed) {
-      publishStatusBarBackdrop(themeColor);
-      return;
-    }
-    if (!themeColor) {
-      publishStatusBarBackdrop(null);
+      publishStatusBarBackdrop(themeColor ||
+        headerThemeColor(statusBarBackdropHeader, getComputedStyle(statusBarBackdropHeader)));
       return;
     }
     const viewportWidth = Math.max(1, globalThis.innerWidth || document.documentElement.clientWidth || 0);
     const viewportHeight = Math.max(1, globalThis.innerHeight || document.documentElement.clientHeight || 0);
-    const candidates = [...backdropPriorityCandidates,
+    const candidates = [...backdropPriorityCandidates, ...movedTopBars,
       ...(globalThis.CandyRedditSafeArea?.headerCandidates?.() || []),
       ...semanticHeaderCandidates];
     const visited = new Set();
@@ -829,7 +827,7 @@
         statusBarBackdropHeader = element;
         backdropPriorityCandidates = [];
         coverLayoutMutationStates.set(element, `class:${element.getAttribute("class") || ""}`);
-        publishStatusBarBackdrop(themeColor);
+        publishStatusBarBackdrop(themeColor || headerThemeColor(element, style));
         return;
       }
     }
@@ -1096,11 +1094,13 @@
     }
   }
 
+  function isHeaderLike(element) {
+    return semanticHeaderCandidates.has(element) || element.matches(semanticHeaderSelector) ||
+      /(?:header|topbar|navbar|masthead)/i.test(`${element.localName || ""} ${element.id || ""} ${element.className || ""}`);
+  }
+
   function rememberTopCandidate(element) {
-    if (semanticHeaderCandidates.has(element) || element.matches(semanticHeaderSelector) ||
-        /(?:header|topbar|navbar|masthead)/i.test(`${element.localName || ""} ${element.id || ""} ${element.className || ""}`)) {
-      rememberHeaderTopCandidate(element);
-    }
+    if (isHeaderLike(element)) rememberHeaderTopCandidate(element);
     if (topCandidates.has(element) || topCandidates.size >= configuration.maxInitialElements) return;
     topCandidates.add(element);
     topMutationStates.set(element, `${element.getAttribute("class") || ""}\n${element.getAttribute("style") || ""}`);
@@ -2099,6 +2099,14 @@
     return element?.parentElement || element?.getRootNode?.().host || null;
   }
 
+  function rememberMovedTopBar(element, top) {
+    if (top > 0.5 || movedTopBars.has(element) ||
+        (!isHeaderLike(element) && !element.querySelector?.(semanticSelector))) return;
+    movedTopBars.add(element);
+    if (movedTopBars.size > maxBackdropPriorityCandidates) movedTopBars.delete(movedTopBars.values().next().value);
+    if (!statusBarBackdropHeaderConfirmed) statusBarBackdropPending = true;
+  }
+
   function rememberBackdropHeaderCandidate(candidate) {
     backdropPriorityCandidates = backdropPriorityCandidates.filter((element) => element !== candidate);
     backdropPriorityCandidates.push(candidate);
@@ -2336,6 +2344,7 @@
       applyRule(element, "max-height", "calc(100% - var(--candy-safe-area-inset-top))");
     }
     applyRule(element, "top", `${top + (style.headerInset ?? inset)}px`, refreshTop);
+    rememberMovedTopBar(element, top);
     // Keep an animated header's rule through selector publication so its author
     // position can still be measured without starting a reverse transition.
     if (animatedElements.has(element) && headerTopCandidates.has(element)) excludeHeaderSelector(element);
@@ -2672,6 +2681,7 @@
       if (!element.isConnected) forgetSideDrawer(element);
     }
     backdropPriorityCandidates = backdropPriorityCandidates.filter((element) => element.isConnected);
+    for (const element of movedTopBars) if (!element.isConnected) movedTopBars.delete(element);
     viewportOverlayCandidates = viewportOverlayCandidates.filter((element) => element.isConnected);
     for (const header of topBannerHeaders) {
       if (header.isConnected) continue;
@@ -3111,6 +3121,7 @@
       coverLayoutMutationStates = new WeakMap();
       backdropActivationStates = new WeakMap();
       backdropPriorityCandidates = [];
+      movedTopBars.clear();
       routeCoverSettlingUntil = routeChanged && cover ? performance.now() + 2000 : 0;
       routeCoverRechecks = 0;
     }
