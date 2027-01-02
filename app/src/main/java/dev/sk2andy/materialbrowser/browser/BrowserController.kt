@@ -199,6 +199,7 @@ import dev.sk2andy.materialbrowser.browser.integration.ExternalNavigationGrant
 import dev.sk2andy.materialbrowser.browser.integration.ExternalNavigationGrantRules
 import dev.sk2andy.materialbrowser.browser.integration.ExternalNavigationPolicy
 import dev.sk2andy.materialbrowser.browser.integration.ExternalNavigationRollbackRules
+import dev.sk2andy.materialbrowser.browser.integration.ExternalNavigationSourceRules
 import dev.sk2andy.materialbrowser.browser.integration.ExternalPreviewDownloadGrant
 import dev.sk2andy.materialbrowser.browser.integration.ExternalPreviewDownloadGrantRules
 import dev.sk2andy.materialbrowser.browser.integration.PageShareLauncher
@@ -613,6 +614,7 @@ private data class ExternalAppNavigationRecovery(
     val session: AndroidBrowserEngineSessionPort,
     val targetUrl: String,
     val sourceTab: BrowserTab,
+    val sourceHistoryUrl: String?,
     val navigationGeneration: Int,
     var restored: Boolean = false,
 )
@@ -5439,10 +5441,17 @@ class BrowserController(
                     )
                 }
             }
+            val currentPageUrl = ExternalNavigationSourceRules.sourceUrl(
+                triggerUrl = request.triggerUri,
+                departedUrl = null,
+                historyUrl = session.historyUrlAtOffset(0),
+                displayedUrl = externalLinkPreviewState?.currentUrl ?: runtime.policyTab.url,
+                opensNewWindow = request.target == BrowserEngineNavigationTarget.New,
+            )
             updateExternalNavigationGrant(
                 tabId = runtime.policyTab.id,
                 url = safeHttpUrl,
-                sourceUrl = externalLinkPreviewState?.currentUrl ?: runtime.policyTab.url,
+                sourceUrl = currentPageUrl,
                 isForMainFrame = true,
                 hasGesture = request.hasUserGesture,
                 isRedirect = request.isRedirect,
@@ -5459,8 +5468,7 @@ class BrowserController(
                 hasGesture = request.hasUserGesture,
                 isRedirect = request.isRedirect,
                 hasUserNavigationGrant = hasUserNavigationGrant,
-                currentPageUrl = externalLinkPreviewState?.currentUrl
-                    ?: runtime.policyTab.url,
+                currentPageUrl = currentPageUrl,
                 targetUrl = safeHttpUrl,
             )
             val source = runtime.externalAppHandoffSource()
@@ -8683,6 +8691,7 @@ class BrowserController(
                     requestGeneration = sourceRequestGeneration,
                     navigationGeneration = sourceNavigationGeneration,
                     pageUrl = sourcePageUrl,
+                    deniedUrl = safeHttpUrl,
                     allowStoppedSourceNavigation = allowStoppedSourceNavigation,
                 )
             ) {
@@ -8901,6 +8910,7 @@ class BrowserController(
         requestGeneration: Long,
         navigationGeneration: Int,
         pageUrl: String?,
+        deniedUrl: String? = null,
         allowStoppedSourceNavigation: Boolean = false,
     ): Boolean = when (source) {
         is ExternalAppHandoffSource.Tab ->
@@ -8909,11 +8919,15 @@ class BrowserController(
                     (allowStoppedSourceNavigation && pageUrl != null &&
                         currentExternalAppSourcePageUrl(source) == pageUrl)) &&
                 browserEngineNavigationRequestGenerations.getOrDefault(source.tabId, 0L) == requestGeneration
-        is ExternalAppHandoffSource.Preview -> isExternalAppSourceSnapshotCurrent(
-            source = source,
-            navigationGeneration = navigationGeneration,
-            pageUrl = pageUrl,
-        )
+        is ExternalAppHandoffSource.Preview -> {
+            // The engine can report the denied target as started after asking whether to load it.
+            val currentPageUrl = currentExternalAppSourcePageUrl(source)
+            isExternalAppSourceSnapshotCurrent(
+                source = source,
+                navigationGeneration = navigationGeneration,
+                pageUrl = deniedUrl?.takeIf { url -> url == currentPageUrl } ?: pageUrl,
+            )
+        }
     }
 
     private fun isExternalAppPromptCurrent(pending: PendingExternalAppPrompt): Boolean =
@@ -8964,9 +8978,10 @@ class BrowserController(
     private fun rememberExternalAppNavigationRecovery(
         tabId: String,
         session: AndroidBrowserEngineSessionPort,
+        sourceUrl: String?,
         targetUrl: String,
     ) {
-        val sourceUrl = BrowserUriPolicy.normalizeHttpUrl(session.historyUrlAtOffset(0)) ?: return
+        if (sourceUrl == null) return
         if (ExternalNavigationRollbackRules.isAtSource(sourceUrl, targetUrl)) return
         val currentTab = tabs.firstOrNull { tab -> tab.id == tabId } ?: return
         val sourceTab = listOfNotNull(navigationSourceTabs[tabId], currentTab)
@@ -8984,6 +8999,7 @@ class BrowserController(
             session = session,
             targetUrl = targetUrl,
             sourceTab = sourceTab,
+            sourceHistoryUrl = session.historyUrlAtOffset(0),
             navigationGeneration = navigationGenerations.getOrDefault(tabId, 0),
         )
     }
@@ -8996,14 +9012,13 @@ class BrowserController(
 
     private fun restoreExternalAppNavigationSource(event: BrowserEngineEvent): Boolean {
         val recovery = externalAppNavigationRecoveries[event.tabId] ?: return false
+        val historyUrl = recovery.session.historyUrlAtOffset(0)
         if (
             browserEngineSessions[event.tabId] !== recovery.session ||
             navigationGenerations[event.tabId] != recovery.navigationGeneration ||
             event.address != recovery.targetUrl ||
-            !ExternalNavigationRollbackRules.isAtSource(
-                recovery.sourceTab.url,
-                recovery.session.historyUrlAtOffset(0),
-            )
+            historyUrl != recovery.sourceHistoryUrl &&
+            !ExternalNavigationRollbackRules.isAtSource(recovery.sourceTab.url, historyUrl)
         ) {
             externalAppNavigationRecoveries.remove(event.tabId)
             return false
@@ -14111,9 +14126,13 @@ class BrowserController(
         }
         val nowElapsedRealtime = SystemClock.elapsedRealtime()
         // The engine can report the target as started before asking whether to load it.
-        val currentPageUrl = BrowserUriPolicy.normalizeHttpUrl(session.historyUrlAtOffset(0))
-            ?: pageUrls[tabId]
-            ?: tabs.firstOrNull { tab -> tab.id == tabId }?.url
+        val currentPageUrl = ExternalNavigationSourceRules.sourceUrl(
+            triggerUrl = request.triggerUri,
+            departedUrl = navigationSourceTabs[tabId]?.url,
+            historyUrl = session.historyUrlAtOffset(0),
+            displayedUrl = currentUrl,
+            opensNewWindow = request.target == BrowserEngineNavigationTarget.New,
+        )
         // Native POST popups can repeat the accepted request after its external grant expires.
         // Consume that exact first request without refreshing the bounded redirect grant.
         val isInitialGrantedNavigation = isOriginalNativePopupRequest || (
@@ -14189,11 +14208,11 @@ class BrowserController(
                 appNavigationHandling == ExternalAppNavigationHandling.OpenedInCandy
             ) {
                 linkedNativePopupOpeners.remove(tabId)
-                rememberExternalAppNavigationRecovery(tabId, session, request.url)
+                rememberExternalAppNavigationRecovery(tabId, session, currentPageUrl, request.url)
                 return GeckoNavigationRequestDecision.Deny
             }
             if (appNavigationHandling == ExternalAppNavigationHandling.Automatic) {
-                rememberExternalAppNavigationRecovery(tabId, session, request.url)
+                rememberExternalAppNavigationRecovery(tabId, session, currentPageUrl, request.url)
                 val nativePopupResponse = request.nativePopupResponse?.takeIf {
                     safeHttpUrl != null && request.hasUserGesture &&
                         request.target == BrowserEngineNavigationTarget.New
@@ -16009,6 +16028,15 @@ class BrowserController(
                 }
             }
             BrowserEngineEventType.StateChanged -> {
+                // Gecko can stop a denied navigation without reporting a failure.
+                if (
+                    event.isLoading == false &&
+                    externalAppNavigationRecoveries[event.tabId]?.targetUrl == event.address &&
+                    restoreExternalAppNavigationSource(event)
+                ) {
+                    engineViewRevision++
+                    return
+                }
                 if (
                     recoveredNavigation != null &&
                     ExternalNavigationRollbackRules.isAtSource(

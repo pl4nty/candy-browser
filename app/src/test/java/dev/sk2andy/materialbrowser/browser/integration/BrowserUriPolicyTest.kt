@@ -299,6 +299,43 @@ class BrowserUriPolicyTest {
     }
 
     @Test
+    fun `navigation source uses trigger when history is missing or belongs to an earlier page`() {
+        val searchUrl = "https://www.google.com/search?q=android"
+        fun source(
+            triggerUrl: String? = searchUrl,
+            departedUrl: String? = null,
+            historyUrl: String? = null,
+            opensNewWindow: Boolean = false,
+            displayedUrl: String? = "https://www.reddit.com/r/android/",
+        ) = ExternalNavigationSourceRules.sourceUrl(
+            triggerUrl = triggerUrl,
+            departedUrl = departedUrl,
+            historyUrl = historyUrl,
+            displayedUrl = displayedUrl,
+            opensNewWindow = opensNewWindow,
+        )
+
+        val staleUrl = "https://www.reddit.com/r/kotlin/"
+        assertEquals(searchUrl, source())
+        assertEquals(searchUrl, source(historyUrl = staleUrl))
+        assertEquals(searchUrl, source(departedUrl = staleUrl, historyUrl = staleUrl))
+        assertEquals("$searchUrl#2", source(departedUrl = "$searchUrl#2", historyUrl = searchUrl))
+        assertEquals("$searchUrl#2", source(departedUrl = staleUrl, historyUrl = "$searchUrl#2"))
+        assertEquals(staleUrl, source(triggerUrl = null, historyUrl = staleUrl))
+        assertEquals("https://www.reddit.com/r/android/", source(triggerUrl = null))
+        assertEquals(
+            searchUrl,
+            source(
+                triggerUrl = "https://embed.example/frame",
+                historyUrl = staleUrl,
+                displayedUrl = searchUrl,
+                opensNewWindow = true,
+            ),
+        )
+        assertNull(source(triggerUrl = "moz-nullprincipal:{0}", displayedUrl = "about:blank"))
+    }
+
+    @Test
     fun `external navigation grant expires at deterministic boundary`() {
         assertTrue(
             ExternalNavigationPolicy.isUserNavigationGrantActive(

@@ -266,11 +266,14 @@ address. It reuses the loaded icon and does not request another one.
   loads before capturing the new lookup snapshot. Preserve Automatic / Always ask, private source
   identity, exact-session and stale-request guards. Browser fallbacks and immediately returned app links use the existing
   browser-only continuation, so a rejected or returned handoff cannot repeat its initial app lookup.
-- Determine a regular tab's app-link source from the exact engine session's normalized current
-  history entry before falling back to displayed tab state. An engine can report
-  the target as started before its navigation request arrives; that optimistic target must not make
-  a cross-site Google-to-GitHub tap look like same-site browsing. Apply the same source to redirect
-  grants and app-link policy. Retain existing gesture, session, expiry and stale-completion checks.
+- Determine a regular tab's or external preview's app-link source from the page that triggered the
+  request. Use the departed tab snapshot or the exact engine session's current history entry for its
+  full URL only when their origin matches the trigger, because session history can be missing after a
+  recent load or still name the previous page after going Back. Without a web trigger, use that history
+  entry before falling back to displayed state. A new-window request uses the displayed page first. An
+  engine can report the target as started before its navigation request arrives; that optimistic target
+  must not make a cross-site Google-to-GitHub tap look like same-site browsing. Apply the same source
+  to redirect grants and app-link policy. Retain existing gesture, session, expiry and stale-completion checks.
 - Offer user-tapped HTTP(S) links to matching non-browser apps in `Automatic` mode. Keep browsers out
   of the app chooser; unavailable app links continue in Candy. A same-registrable-site
   redirector such as a search result's intermediate URL also stays in that session; its bounded
@@ -307,9 +310,9 @@ address. It reuses the loaded icon and does not request another one.
   Google Play is unavailable or rejects the launch, let the originating engine session continue
   the normalized HTTPS request as Candy's browser fallback.
 - For a direct app handoff from a regular tab, Gecko may report navigation started before its
-  request is denied and then report navigation failed. Use the current engine history entry as the
+  request is denied and then report navigation failed, or only that loading stopped. Use the app-link
   source even when the source page still reports loading; prefer its tab snapshot when available.
-  Restore that tab when the denied target fails. Ignore late state updates for that target so
+  Restore that tab when the denied target fails or stops. Ignore late state updates for that target so
   returning from the external app shows the original page.
 - Carry user intent across script-driven handoffs with a short-lived, tab- and engine-session-bound grant
   after a tapped HTTP(S) navigation. The grant permits an HTTP redirect or special-scheme handoff,

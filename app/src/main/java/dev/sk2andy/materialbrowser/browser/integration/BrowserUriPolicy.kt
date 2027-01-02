@@ -121,6 +121,28 @@ object ExternalNavigationPolicy {
     }
 }
 
+/** Finds the page behind a request that the engine may already report as the current page. */
+internal object ExternalNavigationSourceRules {
+    fun sourceUrl(
+        triggerUrl: String?,
+        departedUrl: String?,
+        historyUrl: String?,
+        displayedUrl: String?,
+        opensNewWindow: Boolean,
+    ): String? {
+        val safeHistoryUrl = BrowserUriPolicy.normalizeHttpUrl(historyUrl)
+        val safeDisplayedUrl = BrowserUriPolicy.normalizeHttpUrl(displayedUrl)
+        if (opensNewWindow) return safeDisplayedUrl ?: safeHistoryUrl
+        val safeTriggerUrl = BrowserUriPolicy.normalizeHttpUrl(triggerUrl)
+            ?: return safeHistoryUrl ?: safeDisplayedUrl
+        // Session history can lag behind the page, and a trigger omits same-document URL changes.
+        val triggerOrigin = PermissionOrigin.normalize(safeTriggerUrl)
+        return listOfNotNull(BrowserUriPolicy.normalizeHttpUrl(departedUrl), safeHistoryUrl)
+            .firstOrNull { candidate -> PermissionOrigin.normalize(candidate) == triggerOrigin }
+            ?: safeTriggerUrl
+    }
+}
+
 internal data class ExternalNavigationGrant(
     val currentUrl: String,
     val sourceUrl: String? = null,
