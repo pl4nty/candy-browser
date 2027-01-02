@@ -3204,11 +3204,49 @@ class BrowserControllerGeckoViewBindingInstrumentedTest {
         )
     }
 
+    @Test
+    fun githubLinkTappedBeforeHistoryArrivesRestoresSourceTab() {
+        assertAppHandoffRestoresSource(
+            sourceCommitted = true,
+            sourceUrl = "https://www.google.com/search?q=candy%20browser%20github",
+            targetUrl = "https://github.com/sk2andy/candy-browser",
+            expectedPackage = "com.github.android",
+            historyUrl = null,
+            reportsTrigger = true,
+        )
+    }
+
+    @Test
+    fun githubLinkAfterLeavingGithubIgnoresStaleHistory() {
+        assertAppHandoffRestoresSource(
+            sourceCommitted = true,
+            sourceUrl = "https://www.google.com/search?q=candy%20browser%20github",
+            targetUrl = "https://github.com/sk2andy/candy-browser",
+            expectedPackage = "com.github.android",
+            historyUrl = "https://github.com/sk2andy",
+            reportsTrigger = true,
+        )
+    }
+
+    @Test
+    fun githubLinkRestoresSourceTabWhenDeniedTargetStopsWithoutFailure() {
+        assertAppHandoffRestoresSource(
+            sourceCommitted = true,
+            sourceUrl = "https://www.google.com/search?q=candy%20browser%20github",
+            targetUrl = "https://github.com/sk2andy/candy-browser",
+            expectedPackage = "com.github.android",
+            reportsFailure = false,
+        )
+    }
+
     private fun assertAppHandoffRestoresSource(
         sourceCommitted: Boolean,
         sourceUrl: String,
         targetUrl: String,
         expectedPackage: String = "com.android.vending",
+        historyUrl: String? = sourceUrl,
+        reportsTrigger: Boolean = false,
+        reportsFailure: Boolean = true,
     ) {
         lateinit var browserController: BrowserController
         lateinit var recordingContext: RecordingContext
@@ -3234,7 +3272,7 @@ class BrowserControllerGeckoViewBindingInstrumentedTest {
             session = ReentrantAttachSession(
                 tabId = tabId,
                 onFirstAttach = {},
-                historyUrls = if (sourceCommitted) mapOf(0 to sourceUrl) else emptyMap(),
+                historyUrls = if (sourceCommitted && historyUrl != null) mapOf(0 to historyUrl) else emptyMap(),
             )
             browserController.installGeckoEngineSessionForTesting(session)
             browserController.dispatchGeckoEngineEventForTesting(
@@ -3271,18 +3309,21 @@ class BrowserControllerGeckoViewBindingInstrumentedTest {
                         isRedirect = false,
                         hasUserGesture = true,
                         isDirectNavigation = false,
+                        triggerUri = sourceUrl.takeIf { reportsTrigger },
                     ),
                 ),
             )
             browserController.dispatchGeckoEngineEventForTesting(
                 BrowserEngineEvent(
                     tabId = tabId,
-                    type = BrowserEngineEventType.NavigationFailed,
+                    type = if (reportsFailure) BrowserEngineEventType.NavigationFailed
+                        else BrowserEngineEventType.StateChanged,
                     address = targetUrl,
                     title = null,
                     canGoBack = false,
                     canGoForward = false,
-                    failureDescription = "Gecko navigation failed",
+                    failureDescription = "Gecko navigation failed".takeIf { reportsFailure },
+                    isLoading = false,
                 ),
             )
         }
@@ -4137,9 +4178,31 @@ class BrowserControllerGeckoViewBindingInstrumentedTest {
         }
     }
 
+    @Test
+    fun previewLinkOpensAppWhenTargetStartsBeforeRequest() {
+        val fixture = composeRule.runOnIdle { createAddressAppFixture(hasDefaultHandler = true) }
+        launchPreviewAppFeedback(
+            fixture,
+            "https://github.com/sk2andy/candy-browser",
+            targetStartsBeforeRequest = true,
+        )
+    }
+
+    @Test
+    fun previewLinkOpensAppWhenTargetStartsAfterRequest() {
+        val fixture = composeRule.runOnIdle { createAddressAppFixture(hasDefaultHandler = true) }
+        launchPreviewAppFeedback(
+            fixture,
+            "https://github.com/sk2andy/candy-browser",
+            targetStartsAfterRequest = true,
+        )
+    }
+
     private fun launchPreviewAppFeedback(
         fixture: AddressAppFixture,
         address: String,
+        targetStartsBeforeRequest: Boolean = false,
+        targetStartsAfterRequest: Boolean = false,
     ): Pair<ExternalAppFeedback, ReentrantAttachSession> {
         lateinit var previewSession: ReentrantAttachSession
         composeRule.runOnIdle {
@@ -4149,7 +4212,8 @@ class BrowserControllerGeckoViewBindingInstrumentedTest {
             previewSession = ReentrantAttachSession(
                 tabId = "external-app-preview-test",
                 onFirstAttach = {},
-                historyUrls = mapOf(0 to sourceUrl, -1 to sourceUrl),
+                historyUrls = if (targetStartsBeforeRequest) emptyMap()
+                    else mapOf(0 to sourceUrl, -1 to sourceUrl),
             )
             fixture.browser.installExternalPreviewEngineSessionForTesting(previewSession)
             assertTrue(fixture.browser.prepareExternalLinkPreview(state.sessionId))
@@ -4164,6 +4228,18 @@ class BrowserControllerGeckoViewBindingInstrumentedTest {
                     failureDescription = null,
                 ),
             )
+            val targetStarted = BrowserEngineEvent(
+                tabId = "external-app-preview-test",
+                type = BrowserEngineEventType.NavigationStarted,
+                address = address,
+                title = null,
+                canGoBack = true,
+                canGoForward = false,
+                failureDescription = null,
+            )
+            if (targetStartsBeforeRequest) {
+                fixture.browser.dispatchExternalPreviewEventForTesting(targetStarted)
+            }
             assertEquals(
                 GeckoNavigationRequestDecision.Deny,
                 fixture.browser.dispatchExternalPreviewNavigationRequestForTesting(
@@ -4172,9 +4248,13 @@ class BrowserControllerGeckoViewBindingInstrumentedTest {
                         isRedirect = false,
                         hasUserGesture = true,
                         isDirectNavigation = false,
+                        triggerUri = sourceUrl.takeIf { targetStartsBeforeRequest },
                     ),
                 ),
             )
+            if (targetStartsAfterRequest) {
+                fixture.browser.dispatchExternalPreviewEventForTesting(targetStarted)
+            }
         }
         composeRule.waitUntil(5_000L) { fixture.context.lastIntent != null }
         return composeRule.runOnIdle {
